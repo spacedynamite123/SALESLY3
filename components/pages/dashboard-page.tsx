@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { motion } from "framer-motion"
 import { Filter, Search, Flame, ChevronDown, Play, Package } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -10,86 +10,25 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { cn } from "@/lib/utils"
 import type { Problem } from "../sales-trainer"
 import type { OnboardingData } from "./onboarding-page"
+import type { DatabaseProblem } from "@/lib/types"
 
 interface DashboardPageProps {
   onSolveProblem: (problem: Problem) => void
   onboardingData?: OnboardingData | null
 }
 
-const problems: Problem[] = [
-  {
-    id: "1",
-    title: "It's too expensive",
-    difficulty: "Hard",
-    objectionType: "Price",
-    acceptanceRate: 42,
-    status: "solved",
-    industry: "saas",
-  },
-  {
-    id: "2",
-    title: "We're happy with our current solution",
-    difficulty: "Medium",
-    objectionType: "Competitor",
-    acceptanceRate: 58,
-    status: "attempted",
-    industry: "saas",
-  },
-  {
-    id: "3",
-    title: "We need to think about it",
-    difficulty: "Easy",
-    objectionType: "Timing",
-    acceptanceRate: 71,
-    status: "todo",
-    industry: "real-estate",
-  },
-  {
-    id: "4",
-    title: "Send me more information",
-    difficulty: "Easy",
-    objectionType: "Timing",
-    acceptanceRate: 65,
-    status: "todo",
-    industry: "finance",
-  },
-  {
-    id: "5",
-    title: "I need to talk to my team",
-    difficulty: "Medium",
-    objectionType: "Timing",
-    acceptanceRate: 52,
-    status: "todo",
-    industry: "saas",
-  },
-  {
-    id: "6",
-    title: "Your competitor offers more features",
-    difficulty: "Hard",
-    objectionType: "Competitor",
-    acceptanceRate: 38,
-    status: "todo",
-    industry: "saas",
-  },
-  {
-    id: "7",
-    title: "We don't have the budget right now",
-    difficulty: "Medium",
-    objectionType: "Price",
-    acceptanceRate: 48,
-    status: "attempted",
-    industry: "finance",
-  },
-  {
-    id: "8",
-    title: "I'm not the decision maker",
-    difficulty: "Medium",
-    objectionType: "Timing",
-    acceptanceRate: 55,
-    status: "todo",
-    industry: "real-estate",
-  },
-]
+// Map database Problem to display Problem format
+const mapDatabaseProblemToDisplay = (dbProblem: DatabaseProblem): Problem => {
+  return {
+    id: dbProblem.id,
+    title: dbProblem.title,
+    difficulty: dbProblem.difficulty,
+    objectionType: dbProblem.theme || 'General', // Map theme to objectionType
+    acceptanceRate: dbProblem.points, // Use points as acceptance rate (or calculate differently)
+    status: "todo" as const, // Default status for all database problems
+    industry: "saas", // Default industry, can be derived from theme if needed
+  }
+}
 
 // Generate streak data for heat map
 const generateStreakData = () => {
@@ -140,6 +79,36 @@ export function DashboardPage({ onSolveProblem, onboardingData }: DashboardPageP
   const [objectionFilter, setObjectionFilter] = useState<string>("all")
   const [statusFilter, setStatusFilter] = useState<string>("all")
   const [searchQuery, setSearchQuery] = useState("")
+  const [problems, setProblems] = useState<Problem[]>([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  // Fetch problems from API on mount
+  useEffect(() => {
+    const fetchProblems = async () => {
+      try {
+        setIsLoading(true)
+        const response = await fetch('/api/problems')
+        if (!response.ok) {
+          throw new Error('Failed to fetch problems')
+        }
+        const data: DatabaseProblem[] = await response.json()
+        // Map database problems to display format
+        const mappedProblems = data.map(mapDatabaseProblemToDisplay)
+        setProblems(mappedProblems)
+        setError(null)
+      } catch (err) {
+        console.error('Error fetching problems:', err)
+        setError(err instanceof Error ? err.message : 'Failed to load problems')
+        // Keep empty array on error
+        setProblems([])
+      } finally {
+        setIsLoading(false)
+      }
+    }
+
+    fetchProblems()
+  }, [])
 
   const filteredProblems = problems.filter((p) => {
     if (difficultyFilter !== "all" && p.difficulty !== difficultyFilter) return false
@@ -316,7 +285,20 @@ export function DashboardPage({ onSolveProblem, onboardingData }: DashboardPageP
 
             {/* Table Body */}
             <div className="divide-y divide-zinc-800">
-              {filteredProblems.map((problem, index) => (
+              {isLoading ? (
+                <div className="px-6 py-12 text-center text-zinc-400">
+                  Loading problems...
+                </div>
+              ) : error ? (
+                <div className="px-6 py-12 text-center text-red-400">
+                  Error: {error}
+                </div>
+              ) : filteredProblems.length === 0 ? (
+                <div className="px-6 py-12 text-center text-zinc-400">
+                  No problems found
+                </div>
+              ) : (
+                filteredProblems.map((problem, index) => (
                 <motion.div
                   key={problem.id}
                   initial={{ opacity: 0, y: 10 }}
@@ -370,7 +352,7 @@ export function DashboardPage({ onSolveProblem, onboardingData }: DashboardPageP
                     </Button>
                   </div>
                 </motion.div>
-              ))}
+              )))}
             </div>
           </div>
         </div>

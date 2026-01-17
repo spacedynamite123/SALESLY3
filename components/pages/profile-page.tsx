@@ -1,7 +1,8 @@
 "use client"
 
+import { useState, useRef, useEffect } from "react"
 import { motion } from "framer-motion"
-import { Mail, Briefcase, Building2, TrendingUp, Award, Target, Calendar, Package } from "lucide-react"
+import { Mail, Briefcase, Building2, TrendingUp, Award, Target, Calendar, Package, User } from "lucide-react"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
@@ -9,6 +10,7 @@ import type { OnboardingData } from "./onboarding-page"
 
 interface ProfilePageProps {
   userProfile: OnboardingData | null
+  onProfileUpdate?: (data: Partial<OnboardingData>) => void
 }
 
 const industryLabels: Record<string, string> = {
@@ -58,20 +60,57 @@ const recentActivity = [
   { problem: "Send me more information", score: 88, date: "3 days ago", difficulty: "Easy" },
 ]
 
-export function ProfilePage({ userProfile }: ProfilePageProps) {
+export function ProfilePage({ userProfile, onProfileUpdate }: ProfilePageProps) {
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const [profileImage, setProfileImage] = useState<string | null>(userProfile?.profilePicture || null)
+
   const name = userProfile?.fullName || "Guest User"
   const jobTitle = userProfile?.jobTitle || "Sales Professional"
   const industry = userProfile?.industry
     ? industryLabels[userProfile.industry] || userProfile.industry
     : "Not specified"
   const dealSize = userProfile?.dealSize ? dealSizeLabels[userProfile.dealSize] : "Not specified"
-  const profilePicture = userProfile?.profilePicture || null
+  const profilePicture = profileImage || userProfile?.profilePicture || null
   const initials = name
     .split(" ")
     .map((n) => n[0])
     .join("")
     .toUpperCase()
     .slice(0, 2)
+
+  // Sync profileImage with userProfile changes
+  useEffect(() => {
+    setProfileImage(userProfile?.profilePicture || null)
+  }, [userProfile?.profilePicture])
+
+  const handlePhotoClick = () => {
+    fileInputRef.current?.click()
+  }
+
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (file) {
+      // Revoke old URL if exists
+      if (profileImage && profileImage.startsWith("blob:")) {
+        URL.revokeObjectURL(profileImage)
+      }
+      const objectUrl = URL.createObjectURL(file)
+      setProfileImage(objectUrl)
+      // Notify parent of the update
+      if (onProfileUpdate) {
+        onProfileUpdate({ profilePicture: objectUrl })
+      }
+    }
+  }
+
+  // Cleanup object URLs on unmount
+  useEffect(() => {
+    return () => {
+      if (profileImage && profileImage.startsWith("blob:")) {
+        URL.revokeObjectURL(profileImage)
+      }
+    }
+  }, [profileImage])
 
   return (
     <div className="flex h-full flex-col bg-[#09090b]">
@@ -91,14 +130,23 @@ export function ProfilePage({ userProfile }: ProfilePageProps) {
             className="rounded-xl border border-zinc-800 bg-[#18181b] p-6"
           >
             <div className="mb-6 flex items-center gap-4">
-              <Avatar className="h-20 w-20 border-4 border-emerald-500/30">
-                {profilePicture ? (
-                  <AvatarImage src={profilePicture || "/placeholder.svg"} />
-                ) : (
-                  <AvatarImage src="/professional-sales-person-avatar.jpg" />
-                )}
-                <AvatarFallback className="bg-zinc-800 text-2xl">{initials}</AvatarFallback>
-              </Avatar>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleImageUpload}
+                className="hidden"
+              />
+              <button onClick={handlePhotoClick} className="cursor-pointer">
+                <Avatar className="h-20 w-20 border-4 border-emerald-500/30">
+                  {profilePicture ? (
+                    <AvatarImage src={profilePicture} />
+                  ) : null}
+                  <AvatarFallback className="bg-zinc-800 text-2xl">
+                    {profilePicture ? initials : <User className="h-10 w-10 text-zinc-400" />}
+                  </AvatarFallback>
+                </Avatar>
+              </button>
               <div>
                 <h2 className="text-xl font-semibold text-zinc-100">{name}</h2>
                 <p className="text-sm text-zinc-500">{jobTitle}</p>

@@ -2,8 +2,10 @@
 
 import type React from "react"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
+import { useRouter } from "next/navigation"
 import { AnimatePresence, motion } from "framer-motion"
+import { useUser } from "@auth0/nextjs-auth0/client"
 import { Sidebar } from "./sidebar"
 import { OnboardingPage, type OnboardingData } from "./pages/onboarding-page"
 import { DashboardPage } from "./pages/dashboard-page"
@@ -26,9 +28,26 @@ export interface Problem {
 }
 
 export function SalesTrainer() {
-  const [currentPage, setCurrentPage] = useState<PageType>("landing")
+  const router = useRouter()
+  const { user, isLoading, error } = useUser()
+  const [currentPage, setCurrentPage] = useState<PageType>("dashboard")
   const [selectedProblem, setSelectedProblem] = useState<Problem | null>(null)
   const [userProfile, setUserProfile] = useState<OnboardingData | null>(null)
+  const [sessionOnboardingComplete, setSessionOnboardingComplete] = useState(false)
+
+  // Load user profile data from Auth0 metadata when user is available
+  useEffect(() => {
+    if (user && user.app_metadata?.onboardingData && !userProfile) {
+      setUserProfile(user.app_metadata.onboardingData as OnboardingData)
+    }
+  }, [user, userProfile])
+
+  // Log errors if any
+  useEffect(() => {
+    if (error) {
+      console.error("Auth0 error:", error)
+    }
+  }, [error])
 
   const handleSolveProblem = (problem: Problem) => {
     setSelectedProblem(problem)
@@ -42,19 +61,38 @@ export function SalesTrainer() {
 
   const handleFinishOnboarding = (data: OnboardingData) => {
     setUserProfile(data)
+    setSessionOnboardingComplete(true)
     setCurrentPage("dashboard")
+    // Note: Updating Auth0 metadata with onboarding_completed flag will be done in OnboardingPage
+  }
+
+  const handleProfileUpdate = (data: Partial<OnboardingData>) => {
+    if (userProfile) {
+      setUserProfile({ ...userProfile, ...data })
+    }
   }
 
   const handleGetStarted = () => {
-    setCurrentPage("onboarding")
+    // Redirect to Auth0 login (handled by middleware)
+    router.push("/auth/login")
   }
 
   const handleSignIn = () => {
-    // This will be connected to Auth0 later
-    setCurrentPage("onboarding")
+    // Redirect to Auth0 login (handled by middleware)
+    router.push("/auth/login")
   }
 
-  if (currentPage === "landing") {
+  // 1. Check loading state first
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center h-screen bg-zinc-950 text-white">
+        Loading...
+      </div>
+    )
+  }
+
+  // 2. Check authentication - if not authenticated, show landing page
+  if (!user) {
     return (
       <div className="min-h-screen w-full bg-[#09090b] text-zinc-100">
         <LandingPage onGetStarted={handleGetStarted} onSignIn={handleSignIn} />
@@ -62,7 +100,45 @@ export function SalesTrainer() {
     )
   }
 
-  if (currentPage === "onboarding") {
+  // 3. User is authenticated - check onboarding status
+  const isOnboarded = (user.app_metadata?.onboarding_completed as boolean) || sessionOnboardingComplete
+
+  if (isOnboarded) {
+    // User has completed onboarding - show dashboard/app interface
+    return (
+      <div className="flex h-screen w-full overflow-hidden bg-[#09090b] text-zinc-100">
+        {/* Sidebar - fixed/sticky */}
+        <Sidebar currentPage={currentPage} setCurrentPage={setCurrentPage} userProfile={userProfile} />
+
+        {/* Main Content - flex-1 with h-screen and overflow-y-auto for internal scrolling */}
+        <main className="flex-1 h-screen overflow-y-auto">
+          <AnimatePresence mode="wait">
+            {currentPage === "dashboard" && (
+              <PageWrapper key="dashboard">
+                <DashboardPage onSolveProblem={handleSolveProblem} onboardingData={userProfile} />
+              </PageWrapper>
+            )}
+            {currentPage === "problem" && selectedProblem && (
+              <PageWrapper key="problem">
+                <ProblemWorkspace problem={selectedProblem} onBack={handleBackToDashboard} />
+              </PageWrapper>
+            )}
+            {currentPage === "leaderboard" && (
+              <PageWrapper key="leaderboard">
+                <LeaderboardPage userProfile={userProfile} />
+              </PageWrapper>
+            )}
+            {currentPage === "profile" && (
+              <PageWrapper key="profile">
+                <ProfilePage userProfile={userProfile} onProfileUpdate={handleProfileUpdate} />
+              </PageWrapper>
+            )}
+          </AnimatePresence>
+        </main>
+      </div>
+    )
+  } else {
+    // User hasn't completed onboarding - show onboarding wizard
     return (
       <div className="min-h-screen w-full overflow-y-auto bg-[#09090b] text-zinc-100">
         <AnimatePresence mode="wait">
@@ -80,39 +156,6 @@ export function SalesTrainer() {
       </div>
     )
   }
-
-  return (
-    <div className="flex h-screen w-full overflow-hidden bg-[#09090b] text-zinc-100">
-      {/* Sidebar - fixed/sticky */}
-      <Sidebar currentPage={currentPage} setCurrentPage={setCurrentPage} />
-
-      {/* Main Content - flex-1 with h-screen and overflow-y-auto for internal scrolling */}
-      <main className="flex-1 h-screen overflow-y-auto">
-        <AnimatePresence mode="wait">
-          {currentPage === "dashboard" && (
-            <PageWrapper key="dashboard">
-              <DashboardPage onSolveProblem={handleSolveProblem} onboardingData={userProfile} />
-            </PageWrapper>
-          )}
-          {currentPage === "problem" && selectedProblem && (
-            <PageWrapper key="problem">
-              <ProblemWorkspace problem={selectedProblem} onBack={handleBackToDashboard} />
-            </PageWrapper>
-          )}
-          {currentPage === "leaderboard" && (
-            <PageWrapper key="leaderboard">
-              <LeaderboardPage />
-            </PageWrapper>
-          )}
-          {currentPage === "profile" && (
-            <PageWrapper key="profile">
-              <ProfilePage userProfile={userProfile} />
-            </PageWrapper>
-          )}
-        </AnimatePresence>
-      </main>
-    </div>
-  )
 }
 
 function PageWrapper({ children }: { children: React.ReactNode }) {

@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import type { PageType } from "./sales-trainer"
+import type { OnboardingData } from "./pages/onboarding-page"
 
 const navItems = [
   { icon: LayoutDashboard, label: "Dashboard", page: "dashboard" as PageType },
@@ -15,9 +16,17 @@ const navItems = [
 interface SidebarProps {
   currentPage: PageType
   setCurrentPage: (page: PageType) => void
+  userProfile?: OnboardingData | null
 }
 
-export function Sidebar({ currentPage, setCurrentPage }: SidebarProps) {
+export function Sidebar({ currentPage, setCurrentPage, userProfile }: SidebarProps) {
+  const profilePicture = userProfile?.profilePicture || null
+  const initials = userProfile?.fullName
+    ?.split(" ")
+    .map((n) => n[0])
+    .join("")
+    .toUpperCase()
+    .slice(0, 2) || "JD"
   return (
     <TooltipProvider delayDuration={0}>
       <div className="flex h-full w-16 flex-col items-center border-r border-zinc-800 bg-[#0f0f0f] py-4">
@@ -75,8 +84,12 @@ export function Sidebar({ currentPage, setCurrentPage }: SidebarProps) {
           {/* User Avatar with Status */}
           <div className="relative">
             <Avatar className="h-9 w-9 border-2 border-zinc-700">
-              <AvatarImage src="/professional-sales-person-avatar.jpg" />
-              <AvatarFallback className="bg-zinc-800 text-zinc-300 text-xs">JD</AvatarFallback>
+              {profilePicture ? (
+                <AvatarImage src={profilePicture} />
+              ) : null}
+              <AvatarFallback className="bg-zinc-800 text-zinc-300 text-xs">
+                {profilePicture ? initials : <User className="h-5 w-5 text-zinc-400" />}
+              </AvatarFallback>
             </Avatar>
             <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-[#0f0f0f] bg-emerald-500" />
           </div>

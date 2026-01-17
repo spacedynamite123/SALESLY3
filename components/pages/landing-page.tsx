@@ -14,9 +14,10 @@ import {
   TrendingDown,
   RefreshCw,
   Target,
+  Users,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { useState } from "react"
+import { useState, useEffect } from "react"
 
 interface LandingPageProps {
   onGetStarted: () => void
@@ -37,12 +38,27 @@ const staggerContainer = {
   },
 }
 
-type TabType = "HOME" | "METHODOLOGY" | "PRICING"
+type TabType = "HOME" | "FEATURES" | "METHODOLOGY" | "PRICING"
 
 export function LandingPage({ onGetStarted, onSignIn }: LandingPageProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [activeTab, setActiveTab] = useState<TabType>("HOME")
   const [isYearly, setIsYearly] = useState(false)
+  const [waveformBarHeights, setWaveformBarHeights] = useState<number[]>([])
+
+  // Generate stable waveform heights
+  const waveformHeights = Array.from({ length: 40 }, (_, i) => {
+    // Use index for consistent pseudo-random heights
+    const seed = Math.sin(i * 0.5) * 100
+    return Math.abs(seed) % 60 + 20
+  })
+
+  // Generate random heights for waveform bars after mount (client-side only)
+  useEffect(() => {
+    setWaveformBarHeights(
+      Array.from({ length: 20 }, () => Math.random() * 24 + 8)
+    )
+  }, [])
 
   const handleLogoClick = () => {
     setActiveTab("HOME")
@@ -68,8 +84,8 @@ export function LandingPage({ onGetStarted, onSignIn }: LandingPageProps) {
 
           <div className="hidden items-center gap-8 md:flex">
             <button
-              onClick={() => handleNavClick("HOME")}
-              className={`text-sm transition-colors ${activeTab === "HOME" ? "text-zinc-100" : "text-zinc-400 hover:text-zinc-100"}`}
+              onClick={() => handleNavClick("FEATURES")}
+              className={`text-sm transition-colors ${activeTab === "FEATURES" ? "text-zinc-100" : "text-zinc-400 hover:text-zinc-100"}`}
             >
               Features
             </button>
@@ -117,7 +133,7 @@ export function LandingPage({ onGetStarted, onSignIn }: LandingPageProps) {
             className="border-t border-zinc-800 bg-[#09090b] px-6 py-4 md:hidden"
           >
             <div className="flex flex-col gap-4">
-              <button onClick={() => handleNavClick("HOME")} className="text-sm text-zinc-400 text-left">
+              <button onClick={() => handleNavClick("FEATURES")} className="text-sm text-zinc-400 text-left">
                 Features
               </button>
               <button onClick={() => handleNavClick("METHODOLOGY")} className="text-sm text-zinc-400 text-left">
@@ -248,13 +264,24 @@ export function LandingPage({ onGetStarted, onSignIn }: LandingPageProps) {
                         </div>
                         <p className="mt-4 text-sm text-zinc-500">Click to record your pitch</p>
                         <div className="mt-6 flex items-center gap-1">
-                          {[...Array(20)].map((_, i) => (
-                            <div
-                              key={i}
-                              className="w-1 rounded-full bg-zinc-700"
-                              style={{ height: `${Math.random() * 24 + 8}px` }}
-                            />
-                          ))}
+                          {waveformBarHeights.length > 0 ? (
+                            waveformBarHeights.map((height, i) => (
+                              <div
+                                key={i}
+                                className="w-1 rounded-full bg-zinc-700"
+                                style={{ height: `${height}px` }}
+                              />
+                            ))
+                          ) : (
+                            // Placeholder during SSR/initial render
+                            Array.from({ length: 20 }).map((_, i) => (
+                              <div
+                                key={i}
+                                className="w-1 rounded-full bg-zinc-700"
+                                style={{ height: `12px` }}
+                              />
+                            ))
+                          )}
                         </div>
                       </div>
                     </div>
@@ -485,6 +512,165 @@ export function LandingPage({ onGetStarted, onSignIn }: LandingPageProps) {
             </div>
           </section>
         </>
+      )}
+
+      {activeTab === "FEATURES" && (
+        <section className="pt-32 pb-20 md:pt-40">
+          <div className="mx-auto max-w-7xl px-6">
+            {/* Headline */}
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5 }}
+              className="text-center mb-16"
+            >
+              <h1 className="text-4xl font-bold tracking-tight md:text-5xl lg:text-6xl text-balance">
+                Everything you need to close the deal.
+              </h1>
+            </motion.div>
+
+            {/* Bento Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 grid-rows-[auto_auto]">
+              {/* Card A: Real-Time Voice Analysis - Large, spans 2 cols */}
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 0.5, delay: 0.1 }}
+                className="md:col-span-2 rounded-xl border border-zinc-800 bg-zinc-900 p-8 transition-all duration-300 hover:border-blue-500/50"
+              >
+                <div className="flex flex-col h-full">
+                  <h2 className="text-2xl font-semibold mb-4">Real-Time Voice Analysis</h2>
+                  <p className="text-zinc-400 mb-6">
+                    Our AI listens to your tonality, pacing, and filler words in real-time.
+                  </p>
+                  {/* Glowing Audio Waveform */}
+                  <div className="flex-1 flex items-end justify-center gap-1.5 py-8">
+                    {waveformHeights.map((height, i) => {
+                      const delay = (i * 0.05) % 0.5
+                      return (
+                        <div
+                          key={i}
+                          className="w-2 rounded-full bg-gradient-to-t from-blue-500 to-blue-400"
+                          style={{
+                            height: `${height}%`,
+                            animation: `waveform 1.5s ease-in-out infinite`,
+                            animationDelay: `${delay}s`,
+                            boxShadow: "0 0 10px rgba(59, 130, 246, 0.5), 0 0 20px rgba(59, 130, 246, 0.3)",
+                          }}
+                        />
+                      )
+                    })}
+                  </div>
+                </div>
+              </motion.div>
+
+              {/* Card B: The Scenario Library - Tall, vertical */}
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 0.5, delay: 0.2 }}
+                className="md:row-span-2 rounded-xl border border-zinc-800 bg-zinc-900 p-6 transition-all duration-300 hover:border-blue-500/50 overflow-hidden"
+              >
+                <h2 className="text-xl font-semibold mb-4">The Scenario Library</h2>
+                {/* Scrolling list of objection tags */}
+                <div className="h-full overflow-hidden relative">
+                  <div className="animate-scroll space-y-3">
+                    {[
+                      "Price",
+                      "Competitor",
+                      "Ghosting",
+                      "Budget",
+                      "Timing",
+                      "Authority",
+                      "Need",
+                      "Objection",
+                      "Follow-up",
+                      "Negotiation",
+                      "Closure",
+                      "Rejection",
+                    ]
+                      .concat([
+                        "Price",
+                        "Competitor",
+                        "Ghosting",
+                        "Budget",
+                        "Timing",
+                        "Authority",
+                        "Need",
+                        "Objection",
+                        "Follow-up",
+                        "Negotiation",
+                        "Closure",
+                        "Rejection",
+                      ])
+                      .map((tag, i) => (
+                        <div
+                          key={i}
+                          className="px-3 py-2 rounded-lg bg-zinc-800/50 border border-zinc-700/50 text-sm text-zinc-300"
+                        >
+                          {tag}
+                        </div>
+                      ))}
+                  </div>
+                </div>
+              </motion.div>
+
+              {/* Card C: Global Leaderboards - Standard */}
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 0.5, delay: 0.3 }}
+                className="rounded-xl border border-zinc-800 bg-zinc-900 p-6 transition-all duration-300 hover:border-blue-500/50"
+              >
+                <div className="flex items-center gap-3 mb-4">
+                  <Trophy className="h-6 w-6 text-amber-400" />
+                  <h2 className="text-xl font-semibold">Global Leaderboards</h2>
+                </div>
+                <div className="space-y-3">
+                  {[
+                    { rank: 1, name: "Sarah Chen", score: 2847 },
+                    { rank: 2, name: "Marcus J.", score: 2654 },
+                    { rank: 3, name: "Emily R.", score: 2512 },
+                  ].map((user) => (
+                    <div key={user.rank} className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`text-xs font-bold w-5 h-5 rounded-full flex items-center justify-center ${
+                            user.rank === 1
+                              ? "bg-amber-500 text-zinc-900"
+                              : user.rank === 2
+                                ? "bg-zinc-400 text-zinc-900"
+                                : "bg-amber-700 text-zinc-100"
+                          }`}
+                        >
+                          {user.rank}
+                        </span>
+                        <span className="text-sm text-zinc-300">{user.name}</span>
+                      </div>
+                      <span className="text-sm font-semibold text-emerald-400">{user.score}</span>
+                    </div>
+                  ))}
+                </div>
+              </motion.div>
+
+              {/* Card D: Custom Personas - Standard */}
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 0.5, delay: 0.4 }}
+                className="rounded-xl border border-zinc-800 bg-zinc-900 p-6 transition-all duration-300 hover:border-blue-500/50"
+              >
+                <div className="flex items-center gap-3 mb-4">
+                  <Users className="h-6 w-6 text-blue-400" />
+                  <h2 className="text-xl font-semibold">Custom Personas</h2>
+                </div>
+                <p className="text-zinc-400 text-sm">
+                  Practice against a CFO, an Engineer, or a Marketing Director.
+                </p>
+              </motion.div>
+            </div>
+          </div>
+        </section>
       )}
 
       {activeTab === "METHODOLOGY" && (

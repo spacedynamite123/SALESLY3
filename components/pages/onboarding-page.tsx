@@ -2,9 +2,9 @@
 
 import type React from "react"
 
-import { useState, useRef } from "react"
+import { useState, useRef, useEffect } from "react"
 import { motion, AnimatePresence } from "framer-motion"
-import { ArrowRight, ArrowLeft, Camera, Check, Sparkles } from "lucide-react"
+import { ArrowRight, ArrowLeft, Camera, Check, Sparkles, User } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -112,15 +112,25 @@ export function OnboardingPage({ onFinish }: OnboardingPageProps) {
   const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (file) {
-      const reader = new FileReader()
-      reader.onloadend = () => {
-        setProfilePicture(reader.result as string)
+      // Revoke old URL if exists
+      if (profilePicture && profilePicture.startsWith("blob:")) {
+        URL.revokeObjectURL(profilePicture)
       }
-      reader.readAsDataURL(file)
+      const objectUrl = URL.createObjectURL(file)
+      setProfilePicture(objectUrl)
     }
   }
 
-  const handleCompleteSetup = () => {
+  // Cleanup object URLs on unmount
+  useEffect(() => {
+    return () => {
+      if (profilePicture && profilePicture.startsWith("blob:")) {
+        URL.revokeObjectURL(profilePicture)
+      }
+    }
+  }, [profilePicture])
+
+  const handleCompleteSetup = async () => {
     setIsCompleting(true)
     const messages = [
       "Setting up your profile...",
@@ -138,19 +148,36 @@ export function OnboardingPage({ onFinish }: OnboardingPageProps) {
       }
     }, 500)
 
+    const onboardingData: OnboardingData = {
+      profilePicture,
+      fullName,
+      jobTitle,
+      country,
+      industry,
+      saleType: saleType as "product" | "service",
+      dealSize: dealSize as "high" | "mid" | "low",
+      productDescription,
+    }
+
+    try {
+      // Attempt to save onboarding status to Auth0 user metadata
+      // Note: This requires Auth0 Management API setup for full functionality
+      await fetch("/api/user/onboarding", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ onboardingData }),
+      })
+    } catch (error) {
+      console.error("Error saving onboarding status to Auth0:", error)
+      // Continue with onboarding completion even if API call fails
+    }
+
     setTimeout(() => {
       clearInterval(interval)
       setIsCompleting(false)
-      onFinish({
-        profilePicture,
-        fullName,
-        jobTitle,
-        country,
-        industry,
-        saleType: saleType as "product" | "service",
-        dealSize: dealSize as "high" | "mid" | "low",
-        productDescription,
-      })
+      onFinish(onboardingData)
     }, 2000)
   }
 
@@ -219,7 +246,7 @@ export function OnboardingPage({ onFinish }: OnboardingPageProps) {
                   >
                     {profilePicture ? (
                       <img
-                        src={profilePicture || "/placeholder.svg"}
+                        src={profilePicture}
                         alt="Profile"
                         className="h-full w-full object-cover"
                       />

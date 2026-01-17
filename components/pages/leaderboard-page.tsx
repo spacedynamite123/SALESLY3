@@ -2,9 +2,14 @@
 
 import { useState } from "react"
 import { motion } from "framer-motion"
-import { Trophy, Medal, TrendingUp, Users, Globe, Building2, MapPin } from "lucide-react"
+import { Trophy, Medal, TrendingUp, Users, Globe, Building2, MapPin, User } from "lucide-react"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import type { OnboardingData } from "./onboarding-page"
+
+interface LeaderboardPageProps {
+  userProfile?: OnboardingData | null
+}
 
 const topUsers = [
   {
@@ -85,8 +90,15 @@ const leaderboardData = [
   },
 ]
 
-export function LeaderboardPage() {
+export function LeaderboardPage({ userProfile }: LeaderboardPageProps) {
   const [activeTab, setActiveTab] = useState("global")
+  const profilePicture = userProfile?.profilePicture || null
+  const initials = userProfile?.fullName
+    ?.split(" ")
+    .map((n) => n[0])
+    .join("")
+    .toUpperCase()
+    .slice(0, 2) || "U"
 
   return (
     <div className="flex h-full flex-col bg-[#09090b]">
@@ -144,7 +156,7 @@ export function LeaderboardPage() {
             className="flex flex-col items-center"
           >
             <Avatar className="mb-3 h-16 w-16 border-4 border-zinc-500">
-              <AvatarImage src={topUsers[0].avatar || "/placeholder.svg"} />
+              {topUsers[0].avatar ? <AvatarImage src={topUsers[0].avatar} /> : null}
               <AvatarFallback className="bg-zinc-800 text-lg">SC</AvatarFallback>
             </Avatar>
             <span className="text-3xl">{topUsers[0].badge}</span>
@@ -163,7 +175,7 @@ export function LeaderboardPage() {
           >
             <div className="relative">
               <Avatar className="mb-3 h-20 w-20 border-4 border-amber-500">
-                <AvatarImage src={topUsers[1].avatar || "/placeholder.svg"} />
+                {topUsers[1].avatar ? <AvatarImage src={topUsers[1].avatar} /> : null}
                 <AvatarFallback className="bg-zinc-800 text-xl">MR</AvatarFallback>
               </Avatar>
               <div className="absolute -top-2 -right-2 flex h-8 w-8 items-center justify-center rounded-full bg-amber-500">
@@ -186,7 +198,7 @@ export function LeaderboardPage() {
             className="flex flex-col items-center"
           >
             <Avatar className="mb-3 h-14 w-14 border-4 border-amber-700">
-              <AvatarImage src={topUsers[2].avatar || "/placeholder.svg"} />
+              {topUsers[2].avatar ? <AvatarImage src={topUsers[2].avatar} /> : null}
               <AvatarFallback className="bg-zinc-800">AT</AvatarFallback>
             </Avatar>
             <span className="text-2xl">{topUsers[2].badge}</span>
@@ -221,7 +233,7 @@ export function LeaderboardPage() {
                 </div>
                 <div className="col-span-5 flex items-center gap-3">
                   <Avatar className="h-10 w-10 border border-zinc-700">
-                    <AvatarImage src={user.avatar || "/placeholder.svg"} />
+                    {user.avatar ? <AvatarImage src={user.avatar} /> : null}
                     <AvatarFallback className="bg-zinc-800 text-xs">
                       {user.name
                         .split(" ")
@@ -260,9 +272,14 @@ export function LeaderboardPage() {
         <div className="mt-6 rounded-xl border border-blue-500/30 bg-blue-500/10 p-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-4">
-              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-500/20">
-                <Users className="h-5 w-5 text-blue-400" />
-              </div>
+              <Avatar className="h-10 w-10 border-2 border-blue-500/30">
+                {profilePicture ? (
+                  <AvatarImage src={profilePicture} />
+                ) : null}
+                <AvatarFallback className="bg-blue-500/20 text-blue-400">
+                  {profilePicture ? initials : <User className="h-5 w-5" />}
+                </AvatarFallback>
+              </Avatar>
               <div>
                 <p className="text-sm text-zinc-400">Your Position</p>
                 <p className="text-xl font-bold text-zinc-100">#42 of 12,847</p>
