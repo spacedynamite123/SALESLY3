@@ -1,0 +1,456 @@
+"use client"
+
+import { useState } from "react"
+import { motion } from "framer-motion"
+import { Filter, Search, Flame, ChevronDown, Play, Package } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Badge } from "@/components/ui/badge"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { cn } from "@/lib/utils"
+import type { Problem } from "../sales-trainer"
+import type { OnboardingData } from "./onboarding-page"
+
+interface DashboardPageProps {
+  onSolveProblem: (problem: Problem) => void
+  onboardingData?: OnboardingData | null
+}
+
+const problems: Problem[] = [
+  {
+    id: "1",
+    title: "It's too expensive",
+    difficulty: "Hard",
+    objectionType: "Price",
+    acceptanceRate: 42,
+    status: "solved",
+    industry: "saas",
+  },
+  {
+    id: "2",
+    title: "We're happy with our current solution",
+    difficulty: "Medium",
+    objectionType: "Competitor",
+    acceptanceRate: 58,
+    status: "attempted",
+    industry: "saas",
+  },
+  {
+    id: "3",
+    title: "We need to think about it",
+    difficulty: "Easy",
+    objectionType: "Timing",
+    acceptanceRate: 71,
+    status: "todo",
+    industry: "real-estate",
+  },
+  {
+    id: "4",
+    title: "Send me more information",
+    difficulty: "Easy",
+    objectionType: "Timing",
+    acceptanceRate: 65,
+    status: "todo",
+    industry: "finance",
+  },
+  {
+    id: "5",
+    title: "I need to talk to my team",
+    difficulty: "Medium",
+    objectionType: "Timing",
+    acceptanceRate: 52,
+    status: "todo",
+    industry: "saas",
+  },
+  {
+    id: "6",
+    title: "Your competitor offers more features",
+    difficulty: "Hard",
+    objectionType: "Competitor",
+    acceptanceRate: 38,
+    status: "todo",
+    industry: "saas",
+  },
+  {
+    id: "7",
+    title: "We don't have the budget right now",
+    difficulty: "Medium",
+    objectionType: "Price",
+    acceptanceRate: 48,
+    status: "attempted",
+    industry: "finance",
+  },
+  {
+    id: "8",
+    title: "I'm not the decision maker",
+    difficulty: "Medium",
+    objectionType: "Timing",
+    acceptanceRate: 55,
+    status: "todo",
+    industry: "real-estate",
+  },
+]
+
+// Generate streak data for heat map
+const generateStreakData = () => {
+  const data = []
+  for (let week = 0; week < 15; week++) {
+    for (let day = 0; day < 7; day++) {
+      data.push({
+        week,
+        day,
+        count: Math.random() > 0.3 ? Math.floor(Math.random() * 4) + 1 : 0,
+      })
+    }
+  }
+  return data
+}
+
+const streakData = generateStreakData()
+
+const truncateDescription = (text: string, maxLength = 40) => {
+  if (!text) return ""
+  if (text.length <= maxLength) return text
+  return text.slice(0, maxLength).trim() + "..."
+}
+
+const getIndustryLabel = (id: string) => {
+  const industries: Record<string, string> = {
+    saas: "SaaS",
+    "real-estate": "Real Estate",
+    finance: "Finance",
+    "medical-devices": "Medical Devices",
+    logistics: "Logistics",
+    "marketing-services": "Marketing Services",
+  }
+  return industries[id] || id
+}
+
+const getDealSizeLabel = (id: string) => {
+  const sizes: Record<string, string> = {
+    high: "High Ticket",
+    mid: "Mid Market",
+    low: "Low Ticket",
+  }
+  return sizes[id] || id
+}
+
+export function DashboardPage({ onSolveProblem, onboardingData }: DashboardPageProps) {
+  const [difficultyFilter, setDifficultyFilter] = useState<string>("all")
+  const [objectionFilter, setObjectionFilter] = useState<string>("all")
+  const [statusFilter, setStatusFilter] = useState<string>("all")
+  const [searchQuery, setSearchQuery] = useState("")
+
+  const filteredProblems = problems.filter((p) => {
+    if (difficultyFilter !== "all" && p.difficulty !== difficultyFilter) return false
+    if (objectionFilter !== "all" && p.objectionType !== objectionFilter) return false
+    if (statusFilter !== "all" && p.status !== statusFilter) return false
+    if (searchQuery && !p.title.toLowerCase().includes(searchQuery.toLowerCase())) return false
+    return true
+  })
+
+  return (
+    <div className="min-h-full bg-[#09090b]">
+      {/* Header */}
+      <div className="border-b border-zinc-800 px-8 py-6">
+        <div className="flex items-start justify-between">
+          <div>
+            <h1 className="text-2xl font-semibold text-zinc-100">Problem Set</h1>
+            <p className="mt-1 text-sm text-zinc-500">Master sales objections through deliberate practice</p>
+          </div>
+
+          {onboardingData && (
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              className="flex items-center gap-3 rounded-lg border border-zinc-700 bg-zinc-800/50 px-4 py-2"
+            >
+              {onboardingData.profilePicture ? (
+                <img
+                  src={onboardingData.profilePicture || "/placeholder.svg"}
+                  alt="Profile"
+                  className="h-8 w-8 rounded-full object-cover"
+                />
+              ) : (
+                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-500/20">
+                  <Package className="h-4 w-4 text-blue-400" />
+                </div>
+              )}
+              <div className="flex flex-col">
+                <span className="text-sm font-medium text-zinc-200">
+                  {truncateDescription(onboardingData.productDescription, 30)}
+                </span>
+                <span className="text-xs text-zinc-500">
+                  {getIndustryLabel(onboardingData.industry)} • {getDealSizeLabel(onboardingData.dealSize)}
+                </span>
+              </div>
+            </motion.div>
+          )}
+        </div>
+      </div>
+
+      {/* Main Content */}
+      <div className="flex flex-col lg:flex-row">
+        {/* Main Content */}
+        <div className="flex-1 p-8">
+          {/* Filters Row */}
+          <div className="mb-6 flex flex-wrap items-center gap-4">
+            <div className="relative flex-1 max-w-sm">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+              <Input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search problems..."
+                className="h-10 border-zinc-800 bg-[#18181b] pl-10 text-zinc-100 placeholder:text-zinc-600"
+              />
+            </div>
+
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" className="h-10 border-zinc-800 bg-[#18181b] text-zinc-300 hover:bg-zinc-800">
+                  <Filter className="mr-2 h-4 w-4" />
+                  Difficulty
+                  <ChevronDown className="ml-2 h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent className="border-zinc-800 bg-[#18181b]">
+                <DropdownMenuItem
+                  onClick={() => setDifficultyFilter("all")}
+                  className="text-zinc-300 focus:bg-zinc-800"
+                >
+                  All
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => setDifficultyFilter("Easy")}
+                  className="text-emerald-400 focus:bg-zinc-800"
+                >
+                  Easy
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => setDifficultyFilter("Medium")}
+                  className="text-amber-400 focus:bg-zinc-800"
+                >
+                  Medium
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => setDifficultyFilter("Hard")}
+                  className="text-red-400 focus:bg-zinc-800"
+                >
+                  Hard
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" className="h-10 border-zinc-800 bg-[#18181b] text-zinc-300 hover:bg-zinc-800">
+                  Objection Type
+                  <ChevronDown className="ml-2 h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent className="border-zinc-800 bg-[#18181b]">
+                <DropdownMenuItem onClick={() => setObjectionFilter("all")} className="text-zinc-300 focus:bg-zinc-800">
+                  All
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => setObjectionFilter("Price")}
+                  className="text-zinc-300 focus:bg-zinc-800"
+                >
+                  Price
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => setObjectionFilter("Competitor")}
+                  className="text-zinc-300 focus:bg-zinc-800"
+                >
+                  Competitor
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => setObjectionFilter("Timing")}
+                  className="text-zinc-300 focus:bg-zinc-800"
+                >
+                  Timing
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" className="h-10 border-zinc-800 bg-[#18181b] text-zinc-300 hover:bg-zinc-800">
+                  Status
+                  <ChevronDown className="ml-2 h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent className="border-zinc-800 bg-[#18181b]">
+                <DropdownMenuItem onClick={() => setStatusFilter("all")} className="text-zinc-300 focus:bg-zinc-800">
+                  All
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => setStatusFilter("solved")}
+                  className="text-emerald-400 focus:bg-zinc-800"
+                >
+                  Solved
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => setStatusFilter("attempted")}
+                  className="text-amber-400 focus:bg-zinc-800"
+                >
+                  Attempted
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setStatusFilter("todo")} className="text-zinc-400 focus:bg-zinc-800">
+                  Todo
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+
+          {/* Problems Table */}
+          <div className="rounded-xl border border-zinc-800 bg-[#18181b] overflow-hidden">
+            {/* Table Header */}
+            <div className="grid grid-cols-12 gap-4 border-b border-zinc-800 bg-[#0f0f0f] px-6 py-3 text-xs font-medium uppercase tracking-wider text-zinc-500">
+              <div className="col-span-1">Status</div>
+              <div className="col-span-5">Problem</div>
+              <div className="col-span-2">Acceptance</div>
+              <div className="col-span-2">Difficulty</div>
+              <div className="col-span-2">Action</div>
+            </div>
+
+            {/* Table Body */}
+            <div className="divide-y divide-zinc-800">
+              {filteredProblems.map((problem, index) => (
+                <motion.div
+                  key={problem.id}
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: index * 0.05 }}
+                  className="grid grid-cols-12 gap-4 px-6 py-4 items-center hover:bg-zinc-800/50 transition-colors"
+                >
+                  <div className="col-span-1">
+                    <div
+                      className={cn(
+                        "h-3 w-3 rounded-full",
+                        problem.status === "solved"
+                          ? "bg-emerald-500"
+                          : problem.status === "attempted"
+                            ? "bg-amber-500"
+                            : "bg-zinc-600",
+                      )}
+                    />
+                  </div>
+                  <div className="col-span-5">
+                    <p className="font-medium text-zinc-100">{problem.title}</p>
+                    <p className="text-xs text-zinc-500">
+                      {problem.objectionType} Objection • {getIndustryLabel(problem.industry)}
+                    </p>
+                  </div>
+                  <div className="col-span-2">
+                    <span className="text-sm text-zinc-400">{problem.acceptanceRate}%</span>
+                  </div>
+                  <div className="col-span-2">
+                    <Badge
+                      className={cn(
+                        "border-0",
+                        problem.difficulty === "Easy"
+                          ? "bg-emerald-500/20 text-emerald-400"
+                          : problem.difficulty === "Medium"
+                            ? "bg-amber-500/20 text-amber-400"
+                            : "bg-red-500/20 text-red-400",
+                      )}
+                    >
+                      {problem.difficulty}
+                    </Badge>
+                  </div>
+                  <div className="col-span-2">
+                    <Button
+                      onClick={() => onSolveProblem(problem)}
+                      size="sm"
+                      className="h-8 bg-blue-500 text-white hover:bg-blue-600"
+                    >
+                      <Play className="mr-1 h-3 w-3" />
+                      Solve
+                    </Button>
+                  </div>
+                </motion.div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Side Widget - Daily Streak */}
+        <div className="w-full lg:w-80 lg:border-l border-t lg:border-t-0 border-zinc-800 p-6">
+          <div className="rounded-xl border border-zinc-800 bg-[#18181b] p-5">
+            <div className="mb-4 flex items-center gap-2">
+              <Flame className="h-5 w-5 text-amber-500" />
+              <h3 className="font-semibold text-zinc-100">Daily Streak</h3>
+            </div>
+            <div className="mb-4 flex items-baseline gap-2">
+              <span className="text-4xl font-bold text-emerald-400">12</span>
+              <span className="text-sm text-zinc-500">days</span>
+            </div>
+
+            {/* Heat Map */}
+            <div className="mb-4">
+              <p className="mb-2 text-xs text-zinc-500">Practice activity</p>
+              <div className="flex gap-0.5">
+                {Array.from({ length: 15 }).map((_, weekIndex) => (
+                  <div key={weekIndex} className="flex flex-col gap-0.5">
+                    {Array.from({ length: 7 }).map((_, dayIndex) => {
+                      const cell = streakData.find((d) => d.week === weekIndex && d.day === dayIndex)
+                      return (
+                        <div
+                          key={dayIndex}
+                          className={cn(
+                            "h-3 w-3 rounded-sm",
+                            cell?.count === 0
+                              ? "bg-zinc-800"
+                              : cell?.count === 1
+                                ? "bg-emerald-900"
+                                : cell?.count === 2
+                                  ? "bg-emerald-700"
+                                  : cell?.count === 3
+                                    ? "bg-emerald-500"
+                                    : "bg-emerald-400",
+                          )}
+                        />
+                      )
+                    })}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between text-xs text-zinc-500">
+              <span>Less</span>
+              <div className="flex gap-1">
+                <div className="h-3 w-3 rounded-sm bg-zinc-800" />
+                <div className="h-3 w-3 rounded-sm bg-emerald-900" />
+                <div className="h-3 w-3 rounded-sm bg-emerald-700" />
+                <div className="h-3 w-3 rounded-sm bg-emerald-500" />
+                <div className="h-3 w-3 rounded-sm bg-emerald-400" />
+              </div>
+              <span>More</span>
+            </div>
+          </div>
+
+          {/* Stats Card */}
+          <div className="mt-4 rounded-xl border border-zinc-800 bg-[#18181b] p-5">
+            <h3 className="mb-4 font-semibold text-zinc-100">Your Stats</h3>
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-zinc-500">Problems Solved</span>
+                <span className="font-medium text-zinc-100">24</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-zinc-500">Acceptance Rate</span>
+                <span className="font-medium text-emerald-400">67%</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-zinc-500">Revenue Saved</span>
+                <span className="font-medium text-emerald-400">$142K</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
