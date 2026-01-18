@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
     const { data: userData, error: userError } = await supabaseAdmin
       .from('users')
       .select(
-        'full_name, email, profile_picture, industry, product_description, created_at, total_points, job_title, deal_size, country'
+        'full_name, email, profile_picture, industry, product_description, created_at, total_points, job_title, deal_size, country, sale_type'
       )
       .eq('auth0_id', user.sub)
       .maybeSingle()
@@ -77,15 +77,78 @@ export async function GET(request: NextRequest) {
         job_title: userData.job_title || null,
         deal_size: userData.deal_size || null,
         country: userData.country || null,
+        sale_type: userData.sale_type || null,
       },
       stats: {
         total_points: totalPoints,
-        average_grade: averageGrade,
+        average_score: averageGrade,
       },
       achievements,
     })
   } catch (error) {
     console.error('Error in profile route:', error)
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 })
+  }
+}
+
+export async function PUT(request: NextRequest) {
+  try {
+    const session = await auth0.getSession(request)
+
+    if (!session || !session.user) {
+      return NextResponse.json({ error: 'Not authenticated' }, { status: 401 })
+    }
+
+    const body = await request.json()
+    const { profileData } = body
+
+    const userEmail = session.user.email
+    if (!userEmail) {
+      return NextResponse.json({ error: 'User email not found' }, { status: 400 })
+    }
+
+    // Update user in Supabase
+    const { data, error: supabaseError } = await supabaseAdmin
+      .from('users')
+      .upsert(
+        {
+          email: userEmail,
+          auth0_id: session.user.sub,
+          profile_picture: profileData.profilePicture,
+          full_name: profileData.fullName,
+          job_title: profileData.jobTitle,
+          country: profileData.country,
+          industry: profileData.industry,
+          sale_type: profileData.saleType,
+          deal_size: profileData.dealSize,
+          product_description: profileData.productDescription,
+          updated_at: new Date().toISOString(),
+        },
+        {
+          onConflict: 'auth0_id',
+        }
+      )
+      .select()
+      .single()
+
+    if (supabaseError) {
+      console.error('Error updating user in Supabase:', supabaseError)
+      return NextResponse.json(
+        { error: 'Failed to update profile', details: supabaseError.message },
+        { status: 500 }
+      )
+    }
+
+    return NextResponse.json({
+      success: true,
+      message: 'Profile updated successfully',
+      user: data,
+    })
+  } catch (error) {
+    console.error('Error updating profile:', error)
+    return NextResponse.json(
+      { error: 'Failed to update profile' },
+      { status: 500 }
+    )
   }
 }

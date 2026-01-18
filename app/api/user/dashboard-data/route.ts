@@ -113,7 +113,7 @@ export async function GET(request: NextRequest) {
     // Get user from Supabase using auth0_id
     const { data: userData, error: userError } = await supabaseAdmin
       .from('users')
-      .select('id, full_name, job_title, industry, deal_size, profile_picture')
+      .select('id, full_name, job_title, industry, deal_size, profile_picture, average_score, total_points')
       .eq('auth0_id', user.sub)
       .maybeSingle()
 
@@ -205,7 +205,8 @@ export async function GET(request: NextRequest) {
         profile_picture: userData.profile_picture || user.picture,
       },
       stats: {
-        average_grade: userData.average_grade || 0,
+        average_score: userData.average_score || 0,
+        total_points: userData.total_points || 0,
         problems_solved: problemsSolved || 0,
         current_streak: currentStreak,
       },

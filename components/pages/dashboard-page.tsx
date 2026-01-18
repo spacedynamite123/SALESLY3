@@ -89,7 +89,7 @@ function calculateReadingTime(scenario: string, question: string): number {
 
 interface DashboardStats {
   stats: {
-    average_grade: number
+    average_score: number
     problems_solved: number
     current_streak: number
   }
@@ -557,7 +557,7 @@ export function DashboardPage({ onSolveProblem, onboardingData }: DashboardPageP
                   <span className="font-medium text-emerald-400">...</span>
                 ) : (
                   <span className="font-medium text-emerald-400">
-                    {((dashboardStats?.stats.average_grade || 0) * 100).toFixed(0)}%
+                    {((dashboardStats?.stats.average_score || 0) * 100).toFixed(0)}%
                   </span>
                 )}
               </div>

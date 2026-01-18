@@ -50,6 +50,8 @@ export function ProblemWorkspace({ problem, onBack }: ProblemWorkspaceProps) {
           setSimulationState={setSimulationState}
           readingTime={problem.readingTime}
           problemId={problem.id}
+          personalizedScenario={problem.personalizedScenario}
+          personalizedQuestion={problem.personalizedQuestion}
         />
       </div>
     </div>

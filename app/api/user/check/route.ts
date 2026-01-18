@@ -18,7 +18,9 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ exists: false, error: "auth0_id or email parameter is required" }, { status: 400 })
     }
 
-    const { data, error } = await query.maybeSingle()
+    // Order by created_at DESC to get the most recent record if duplicates exist
+    // Use limit(1) to handle cases where multiple records match
+    const { data, error } = await query.order('created_at', { ascending: false }).limit(1)
 
     if (error) {
       console.error("Error querying users table:", error)
@@ -26,14 +28,17 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ exists: false })
     }
 
+    // Handle array result - take the first record (most recent if duplicates exist)
+    const userData = Array.isArray(data) ? (data[0] || null) : data
+
     // If data exists, user is in the database
     // Check if onboarding is completed
-    const setupComplete = !!data && data.onboarding_completed === true;
+    const setupComplete = !!userData && userData.onboarding_completed === true;
 
     return NextResponse.json({
-      exists: !!data,
+      exists: !!userData,
       setupComplete: setupComplete,
-      profile: data || undefined,
+      profile: userData || undefined,
     })
   } catch (error) {
     console.error("Error in /api/user/check:", error)

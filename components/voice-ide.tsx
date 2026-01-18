@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react"
 import { motion, AnimatePresence } from "framer-motion"
-import { Mic, MicOff, Square, Play, RotateCcw } from "lucide-react"
+import { Mic, MicOff, Square, Play } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { Label } from "@/components/ui/label"
@@ -14,15 +14,19 @@ interface VoiceIDEProps {
   setSimulationState: (state: SimulationState) => void
   readingTime?: number
   problemId?: string
+  personalizedScenario?: string
+  personalizedQuestion?: string
 }
 
-export function VoiceIDE({ simulationState, setSimulationState, readingTime, problemId }: VoiceIDEProps) {
+export function VoiceIDE({ simulationState, setSimulationState, readingTime, problemId, personalizedScenario, personalizedQuestion }: VoiceIDEProps) {
   const [micEnabled, setMicEnabled] = useState(true)
   const [timer, setTimer] = useState(0)
   const [readingCountdown, setReadingCountdown] = useState<number | null>(null)
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null)
   const [audioUrl, setAudioUrl] = useState<string | null>(null)
   const [evaluationData, setEvaluationData] = useState<any>(null)
+  const [isEvaluating, setIsEvaluating] = useState(false)
+  const [evaluationError, setEvaluationError] = useState<string | null>(null)
   const mediaRecorderRef = useRef<MediaRecorder | null>(null)
   const audioChunksRef = useRef<BlobPart[]>([])
   const streamRef = useRef<MediaStream | null>(null)
@@ -159,12 +163,23 @@ export function VoiceIDE({ simulationState, setSimulationState, readingTime, pro
       return
     }
 
+    setIsEvaluating(true)
+    setEvaluationError(null)
+
     try {
+      console.log('Starting evaluation...', { problemId, audioSize: audioBlob.size })
+      
       // Prepare FormData
       const formData = new FormData()
       formData.append('audio', audioBlob, 'recording.webm')
       if (problemId) {
         formData.append('problemId', problemId)
+      }
+      if (personalizedScenario) {
+        formData.append('personalizedScenario', personalizedScenario)
+      }
+      if (personalizedQuestion) {
+        formData.append('personalizedQuestion', personalizedQuestion)
       }
 
       // Call evaluation API
@@ -174,16 +189,24 @@ export function VoiceIDE({ simulationState, setSimulationState, readingTime, pro
       })
 
       if (!response.ok) {
-        throw new Error('Failed to evaluate recording')
+        const errorData = await response.json().catch(() => ({}))
+        const errorMessage = errorData.error || errorData.details || 'Failed to evaluate recording'
+        console.error('Evaluation API error:', errorMessage, errorData)
+        setEvaluationError(errorMessage)
+        throw new Error(errorMessage)
       }
 
       const data = await response.json()
+      console.log('Evaluation completed:', data)
       setEvaluationData(data)
       setSimulationState("feedback")
     } catch (error) {
       console.error('Error evaluating recording:', error)
-      // Still show feedback with error message or fallback
-      setSimulationState("feedback")
+      setEvaluationError(error instanceof Error ? error.message : 'An unexpected error occurred')
+      // Don't transition to feedback if evaluation failed completely
+      // Keep user in review state so they can try again
+    } finally {
+      setIsEvaluating(false)
     }
   }
 
@@ -230,14 +253,13 @@ export function VoiceIDE({ simulationState, setSimulationState, readingTime, pro
             <RecordingState key="recording" timer={formatTime(timer)} onStop={handleStopRecording} />
           )}
           {simulationState === "review" && audioUrl && (
-            <ReviewState key="review" audioUrl={audioUrl} onEvaluate={handleEvaluate} onRecordAgain={() => {
-              if (audioUrl) {
-                URL.revokeObjectURL(audioUrl)
-                setAudioUrl(null)
-                setAudioBlob(null)
-              }
-              setSimulationState("recording")
-            }} />
+            <ReviewState 
+              key="review" 
+              audioUrl={audioUrl} 
+              onEvaluate={handleEvaluate}
+              isEvaluating={isEvaluating}
+              error={evaluationError}
+            />
           )}
           {simulationState === "feedback" && (
             <FeedbackConsole key="feedback" onReset={handleReset} evaluationData={evaluationData} />
@@ -422,11 +444,13 @@ function RecordingState({
 function ReviewState({
   audioUrl,
   onEvaluate,
-  onRecordAgain,
+  isEvaluating,
+  error,
 }: {
   audioUrl: string
   onEvaluate: () => void
-  onRecordAgain: () => void
+  isEvaluating: boolean
+  error: string | null
 }) {
   return (
     <motion.div
@@ -437,32 +461,42 @@ function ReviewState({
     >
       <div className="mb-8 text-center">
         <h3 className="mb-2 text-xl font-semibold text-blue-400">Review Your Recording</h3>
-        <p className="text-sm text-zinc-500">Listen to your response before evaluation</p>
+        <p className="text-sm text-zinc-500">
+          {isEvaluating ? 'Evaluating your response...' : 'Listen to your response before evaluation'}
+        </p>
       </div>
 
       {/* Audio Player */}
       <div className="mb-8 w-full max-w-md">
-        <audio src={audioUrl} controls className="w-full rounded-lg" />
+        <audio src={audioUrl} controls className="w-full rounded-lg" disabled={isEvaluating} />
       </div>
+
+      {/* Error Message */}
+      {error && (
+        <div className="mb-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+          {error}
+        </div>
+      )}
 
       {/* Action Buttons */}
       <div className="flex gap-4">
         <Button
-          onClick={onRecordAgain}
-          variant="outline"
-          size="lg"
-          className="border-zinc-700 bg-zinc-800/50 text-zinc-300 hover:bg-zinc-800"
-        >
-          <RotateCcw className="mr-2 h-4 w-4" />
-          Record Again
-        </Button>
-        <Button
           onClick={onEvaluate}
           size="lg"
-          className="bg-emerald-500 text-white hover:bg-emerald-600"
+          disabled={isEvaluating}
+          className="bg-emerald-500 text-white hover:bg-emerald-600 disabled:opacity-50 disabled:cursor-not-allowed"
         >
-          <Play className="mr-2 h-4 w-4" />
-          Evaluate
+          {isEvaluating ? (
+            <>
+              <div className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+              Evaluating...
+            </>
+          ) : (
+            <>
+              <Play className="mr-2 h-4 w-4" />
+              Evaluate
+            </>
+          )}
         </Button>
       </div>
     </motion.div>

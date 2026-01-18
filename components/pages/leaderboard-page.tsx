@@ -2,9 +2,10 @@
 
 import { useState, useEffect } from "react"
 import { motion } from "framer-motion"
-import { Trophy, Medal, TrendingUp, Users, Globe, Building2, MapPin, User } from "lucide-react"
+import { Trophy, Medal, TrendingUp, Users, Globe, Building2, MapPin, User, ChevronDown, Filter } from "lucide-react"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Button } from "@/components/ui/button"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import type { OnboardingData } from "./onboarding-page"
 
 interface LeaderboardPageProps {
@@ -17,18 +18,25 @@ interface LeaderboardUser {
   full_name: string | null
   profile_picture: string | null
   total_points: number | null
-  average_grade: number | null
+  average_score: number | null
   country: string | null
   industry: string | null
   sale_type: string | null
 }
 
 export function LeaderboardPage({ userProfile }: LeaderboardPageProps) {
-  const [activeTab, setActiveTab] = useState("global")
+  const [countryFilter, setCountryFilter] = useState<string>("all")
+  const [industryFilter, setIndustryFilter] = useState<string>("all")
+  const [saleTypeFilter, setSaleTypeFilter] = useState<string>("all")
   const [leaderboardData, setLeaderboardData] = useState<LeaderboardUser[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [userRank, setUserRank] = useState<{ rank: number; total: number } | null>(null)
+  const [filterOptions, setFilterOptions] = useState<{
+    countries: Array<{ id: string; label: string }>
+    industries: Array<{ id: string; label: string }>
+    saleTypes: Array<{ id: string; label: string }>
+  }>({ countries: [], industries: [], saleTypes: [] })
   
   const profilePicture = userProfile?.profilePicture || null
   const initials = userProfile?.fullName
@@ -38,7 +46,23 @@ export function LeaderboardPage({ userProfile }: LeaderboardPageProps) {
     .toUpperCase()
     .slice(0, 2) || "U"
 
-  // Fetch leaderboard data when tab changes
+  // Fetch filter options on mount
+  useEffect(() => {
+    async function fetchFilterOptions() {
+      try {
+        const response = await fetch('/api/leaderboard/filters')
+        if (response.ok) {
+          const data = await response.json()
+          setFilterOptions(data)
+        }
+      } catch (err) {
+        console.error('Error fetching filter options:', err)
+      }
+    }
+    fetchFilterOptions()
+  }, [])
+
+  // Fetch leaderboard data when filters change
   useEffect(() => {
     async function fetchLeaderboard() {
       setIsLoading(true)
@@ -47,12 +71,15 @@ export function LeaderboardPage({ userProfile }: LeaderboardPageProps) {
       try {
         const params = new URLSearchParams()
         
-        // Apply filters based on active tab
-        if (activeTab === "industry" && userProfile?.industry) {
-          params.append("industry", userProfile.industry)
+        // Apply filters (only if not "all")
+        if (countryFilter !== "all") {
+          params.append("country", countryFilter)
         }
-        if (activeTab === "country" && userProfile?.country) {
-          params.append("country", userProfile.country)
+        if (industryFilter !== "all") {
+          params.append("industry", industryFilter)
+        }
+        if (saleTypeFilter !== "all") {
+          params.append("sale_type", saleTypeFilter)
         }
 
         const response = await fetch(`/api/leaderboard?${params.toString()}`)
@@ -82,7 +109,7 @@ export function LeaderboardPage({ userProfile }: LeaderboardPageProps) {
     }
 
     fetchLeaderboard()
-  }, [activeTab, userProfile])
+  }, [countryFilter, industryFilter, saleTypeFilter, userProfile])
 
   // Extract top 3 users for podium
   const topUsers = leaderboardData.slice(0, 3).map((user, index) => ({
@@ -90,7 +117,7 @@ export function LeaderboardPage({ userProfile }: LeaderboardPageProps) {
     name: user.full_name || "Unknown",
     avatar: user.profile_picture || null,
     points: user.total_points || 0,
-    averageGrade: user.average_grade || 0,
+    averageGrade: user.average_score || 0,
     badge: index === 0 ? "🥇" : index === 1 ? "🥈" : "🥉",
   }))
 
@@ -152,33 +179,97 @@ export function LeaderboardPage({ userProfile }: LeaderboardPageProps) {
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="border-b border-zinc-800 px-8">
-        <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className="h-auto bg-transparent p-0">
-            <TabsTrigger
-              value="global"
-              className="rounded-none border-b-2 border-transparent px-4 py-3 text-sm text-zinc-400 data-[state=active]:border-blue-500 data-[state=active]:bg-transparent data-[state=active]:text-blue-400"
-            >
-              <Globe className="mr-2 h-4 w-4" />
-              Global
-            </TabsTrigger>
-            <TabsTrigger
-              value="industry"
-              className="rounded-none border-b-2 border-transparent px-4 py-3 text-sm text-zinc-400 data-[state=active]:border-blue-500 data-[state=active]:bg-transparent data-[state=active]:text-blue-400"
-            >
-              <Building2 className="mr-2 h-4 w-4" />
-              My Industry
-            </TabsTrigger>
-            <TabsTrigger
-              value="country"
-              className="rounded-none border-b-2 border-transparent px-4 py-3 text-sm text-zinc-400 data-[state=active]:border-blue-500 data-[state=active]:bg-transparent data-[state=active]:text-blue-400"
-            >
-              <MapPin className="mr-2 h-4 w-4" />
-              My Country
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
+      {/* Filters */}
+      <div className="border-b border-zinc-800 px-8 py-4">
+        <div className="flex items-center gap-4">
+          <Filter className="h-4 w-4 text-zinc-500" />
+          <span className="text-sm font-medium text-zinc-400">Filter by:</span>
+          
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" className="h-9 border-zinc-800 bg-[#18181b] text-zinc-300 hover:bg-zinc-800">
+                <MapPin className="mr-2 h-4 w-4" />
+                {countryFilter === "all" 
+                  ? "All Countries" 
+                  : filterOptions.countries.find(c => c.id === countryFilter)?.label || countryFilter}
+                <ChevronDown className="ml-2 h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent className="border-zinc-800 bg-[#18181b]">
+              <DropdownMenuItem
+                onClick={() => setCountryFilter("all")}
+                className="text-zinc-300 focus:bg-zinc-800"
+              >
+                All Countries
+              </DropdownMenuItem>
+              {filterOptions.countries.map((country) => (
+                <DropdownMenuItem
+                  key={country.id}
+                  onClick={() => setCountryFilter(country.id)}
+                  className="text-zinc-300 focus:bg-zinc-800"
+                >
+                  {country.label}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" className="h-9 border-zinc-800 bg-[#18181b] text-zinc-300 hover:bg-zinc-800">
+                <Building2 className="mr-2 h-4 w-4" />
+                {industryFilter === "all" ? "All Industries" : industryFilter}
+                <ChevronDown className="ml-2 h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent className="border-zinc-800 bg-[#18181b]">
+              <DropdownMenuItem
+                onClick={() => setIndustryFilter("all")}
+                className="text-zinc-300 focus:bg-zinc-800"
+              >
+                All Industries
+              </DropdownMenuItem>
+              {filterOptions.industries.map((industry) => (
+                <DropdownMenuItem
+                  key={industry}
+                  onClick={() => setIndustryFilter(industry)}
+                  className="text-zinc-300 focus:bg-zinc-800"
+                >
+                  {industry}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" className="h-9 border-zinc-800 bg-[#18181b] text-zinc-300 hover:bg-zinc-800">
+                <Users className="mr-2 h-4 w-4" />
+                {saleTypeFilter === "all" 
+                  ? "All Sale Types" 
+                  : filterOptions.saleTypes.find(s => s.id === saleTypeFilter)?.label || saleTypeFilter}
+                <ChevronDown className="ml-2 h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent className="border-zinc-800 bg-[#18181b]">
+              <DropdownMenuItem
+                onClick={() => setSaleTypeFilter("all")}
+                className="text-zinc-300 focus:bg-zinc-800"
+              >
+                All Sale Types
+              </DropdownMenuItem>
+              {filterOptions.saleTypes.map((saleType) => (
+                <DropdownMenuItem
+                  key={saleType.id}
+                  onClick={() => setSaleTypeFilter(saleType.id)}
+                  className="text-zinc-300 focus:bg-zinc-800"
+                >
+                  {saleType.label}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </div>
 
       {/* Content */}
@@ -288,7 +379,7 @@ export function LeaderboardPage({ userProfile }: LeaderboardPageProps) {
                   </div>
                   <div className="col-span-3">
                     <span className="text-lg font-semibold text-emerald-400">
-                      {((user.average_grade || 0) * 100).toFixed(0)}%
+                      {((user.average_score || 0) * 100).toFixed(0)}%
                     </span>
                   </div>
                   <div className="col-span-3">
@@ -325,7 +416,7 @@ export function LeaderboardPage({ userProfile }: LeaderboardPageProps) {
               <div className="text-right">
                 <p className="text-sm text-zinc-400">Average Grade</p>
                 <p className="text-xl font-bold text-emerald-400">
-                  {((currentUser.average_grade || 0) * 100).toFixed(0)}%
+                  {((currentUser.average_score || 0) * 100).toFixed(0)}%
                 </p>
               </div>
             </div>

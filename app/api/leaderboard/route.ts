@@ -8,7 +8,7 @@ export async function GET(request: NextRequest) {
     const industry = searchParams.get('industry')
     const saleType = searchParams.get('sale_type')
 
-    // Build query with filters
+    // Build query with filters (exclude average_score - will calculate from results)
     let query = supabaseAdmin
       .from('users')
       .select('id, full_name, profile_picture, total_points, country, industry, sale_type')
@@ -25,7 +25,7 @@ export async function GET(request: NextRequest) {
       query = query.eq('sale_type', saleType)
     }
 
-    const { data, error } = await query
+    const { data: users, error } = await query
 
     if (error) {
       console.error('Error fetching leaderboard:', error)
@@ -35,13 +35,50 @@ export async function GET(request: NextRequest) {
       )
     }
 
-    // Add rank to each user (rank is based on position in sorted array)
-    const rankedData = (data || []).map((user, index) => ({
-      ...user,
-      rank: index + 1,
-    }))
+    if (!users || users.length === 0) {
+      return NextResponse.json([])
+    }
 
-    return NextResponse.json(rankedData || [])
+    // Calculate average_score for each user from results table
+    const userIds = users.map((u: any) => u.id)
+    const { data: allResults, error: resultsError } = await supabaseAdmin
+      .from('results')
+      .select('user_id, score')
+      .in('user_id', userIds)
+
+    if (resultsError) {
+      console.error('Error fetching results for average_score calculation:', resultsError)
+      // Continue with average_score as 0 if results fetch fails
+    }
+
+    // Calculate average_score for each user
+    const resultsByUserId: Record<string, number[]> = {}
+    if (allResults) {
+      allResults.forEach((result: any) => {
+        if (!resultsByUserId[result.user_id]) {
+          resultsByUserId[result.user_id] = []
+        }
+        if (result.score !== null && result.score !== undefined) {
+          resultsByUserId[result.user_id].push(result.score)
+        }
+      })
+    }
+
+    // Add average_score and rank to each user
+    const rankedData = (users || []).map((user: any, index: number) => {
+      const userResults = resultsByUserId[user.id] || []
+      const averageGrade = userResults.length > 0
+        ? userResults.reduce((sum: number, score: number) => sum + score, 0) / userResults.length / 100
+        : 0
+
+      return {
+        ...user,
+        average_score: averageGrade,
+        rank: index + 1,
+      }
+    })
+
+    return NextResponse.json(rankedData)
   } catch (error) {
     console.error('Unexpected error fetching leaderboard:', error)
     return NextResponse.json(
