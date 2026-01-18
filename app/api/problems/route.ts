@@ -1,12 +1,11 @@
 import { NextResponse } from 'next/server'
-import { supabase } from '@/lib/supabase'
+import { supabaseAdmin } from '@/lib/supabase'
 
 export async function GET() {
   try {
-    const { data, error } = await supabase
+    const { data, error } = await supabaseAdmin
       .from('problems')
       .select('*')
-      .order('created_at', { ascending: false })
 
     if (error) {
       console.error('Error fetching problems:', error)

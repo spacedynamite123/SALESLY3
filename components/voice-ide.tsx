@@ -1,8 +1,8 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 import { motion, AnimatePresence } from "framer-motion"
-import { Mic, MicOff, Square } from "lucide-react"
+import { Mic, MicOff, Square, Play, RotateCcw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { Label } from "@/components/ui/label"
@@ -12,13 +12,56 @@ import type { SimulationState } from "./sales-trainer"
 interface VoiceIDEProps {
   simulationState: SimulationState
   setSimulationState: (state: SimulationState) => void
+  readingTime?: number
+  problemId?: string
 }
 
-export function VoiceIDE({ simulationState, setSimulationState }: VoiceIDEProps) {
+export function VoiceIDE({ simulationState, setSimulationState, readingTime, problemId }: VoiceIDEProps) {
   const [micEnabled, setMicEnabled] = useState(true)
   const [timer, setTimer] = useState(0)
+  const [readingCountdown, setReadingCountdown] = useState<number | null>(null)
+  const [audioBlob, setAudioBlob] = useState<Blob | null>(null)
+  const [audioUrl, setAudioUrl] = useState<string | null>(null)
+  const [evaluationData, setEvaluationData] = useState<any>(null)
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null)
+  const audioChunksRef = useRef<BlobPart[]>([])
+  const streamRef = useRef<MediaStream | null>(null)
 
-  // Timer logic
+  // Initialize reading countdown when entering reading state
+  useEffect(() => {
+    if (simulationState === "reading" && readingTime) {
+      setReadingCountdown(readingTime)
+    } else if (simulationState !== "reading") {
+      setReadingCountdown(null)
+    }
+  }, [simulationState, readingTime])
+
+  // Reading countdown timer
+  useEffect(() => {
+    let interval: NodeJS.Timeout
+    if (simulationState === "reading" && readingCountdown !== null && readingCountdown > 0) {
+      interval = setInterval(() => {
+        setReadingCountdown((prev) => {
+          if (prev === null || prev <= 1) {
+            return 0
+          }
+          return prev - 1
+        })
+      }, 1000)
+    }
+    return () => clearInterval(interval)
+  }, [simulationState, readingCountdown])
+
+  // Auto-start recording when countdown reaches 0
+  useEffect(() => {
+    if (simulationState === "reading" && readingCountdown === 0) {
+      setTimer(0)
+      setReadingCountdown(null)
+      setSimulationState("recording")
+    }
+  }, [readingCountdown, simulationState])
+
+  // Timer logic for recording
   useEffect(() => {
     let interval: NodeJS.Timeout
     if (simulationState === "recording") {
@@ -35,17 +78,124 @@ export function VoiceIDE({ simulationState, setSimulationState }: VoiceIDEProps)
     return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`
   }
 
-  const handleStartRecording = () => {
-    setTimer(0)
-    setSimulationState("recording")
+  // Cleanup audio URL and stream on unmount or state change
+  useEffect(() => {
+    return () => {
+      if (audioUrl) {
+        URL.revokeObjectURL(audioUrl)
+      }
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((track) => track.stop())
+      }
+    }
+  }, [audioUrl])
+
+  const handleStartRecording = async () => {
+    try {
+      setTimer(0)
+      setReadingCountdown(null)
+      audioChunksRef.current = []
+
+      // Mark problem as attempted when recording starts
+      if (problemId) {
+        fetch('/api/problems/attempt', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ problemId }),
+        }).catch((err) => {
+          console.error('Error marking problem as attempted:', err)
+          // Continue anyway - not critical
+        })
+      }
+
+      // Request microphone access
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      streamRef.current = stream
+
+      // Create MediaRecorder
+      const mediaRecorder = new MediaRecorder(stream)
+      mediaRecorderRef.current = mediaRecorder
+
+      // Collect audio chunks
+      mediaRecorder.ondataavailable = (event) => {
+        if (event.data.size > 0) {
+          audioChunksRef.current.push(event.data)
+        }
+      }
+
+      // Handle recording stop
+      mediaRecorder.onstop = () => {
+        const blob = new Blob(audioChunksRef.current, { type: 'audio/webm' })
+        const url = URL.createObjectURL(blob)
+        setAudioBlob(blob)
+        setAudioUrl(url)
+        
+        // Stop all tracks
+        if (streamRef.current) {
+          streamRef.current.getTracks().forEach((track) => track.stop())
+          streamRef.current = null
+        }
+      }
+
+      // Start recording
+      mediaRecorder.start()
+      setSimulationState("recording")
+    } catch (error) {
+      console.error('Error starting recording:', error)
+      alert('Failed to access microphone. Please check your permissions.')
+    }
   }
 
   const handleStopRecording = () => {
-    setSimulationState("feedback")
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      mediaRecorderRef.current.stop()
+    }
+    setSimulationState("review")
+  }
+
+  const handleEvaluate = async () => {
+    if (!audioBlob) {
+      console.error('No audio blob available')
+      return
+    }
+
+    try {
+      // Prepare FormData
+      const formData = new FormData()
+      formData.append('audio', audioBlob, 'recording.webm')
+      if (problemId) {
+        formData.append('problemId', problemId)
+      }
+
+      // Call evaluation API
+      const response = await fetch('/api/problems/evaluate', {
+        method: 'POST',
+        body: formData,
+      })
+
+      if (!response.ok) {
+        throw new Error('Failed to evaluate recording')
+      }
+
+      const data = await response.json()
+      setEvaluationData(data)
+      setSimulationState("feedback")
+    } catch (error) {
+      console.error('Error evaluating recording:', error)
+      // Still show feedback with error message or fallback
+      setSimulationState("feedback")
+    }
   }
 
   const handleReset = () => {
     setTimer(0)
+    setAudioBlob(null)
+    if (audioUrl) {
+      URL.revokeObjectURL(audioUrl)
+      setAudioUrl(null)
+    }
+    setEvaluationData(null)
+    audioChunksRef.current = []
     setSimulationState("idle")
   }
 
@@ -73,10 +223,25 @@ export function VoiceIDE({ simulationState, setSimulationState }: VoiceIDEProps)
           {simulationState === "idle" && (
             <IdleState key="idle" micEnabled={micEnabled} onStart={handleStartRecording} />
           )}
+          {simulationState === "reading" && readingCountdown !== null && (
+            <ReadingState key="reading" countdown={readingCountdown} micEnabled={micEnabled} onStart={handleStartRecording} />
+          )}
           {simulationState === "recording" && (
             <RecordingState key="recording" timer={formatTime(timer)} onStop={handleStopRecording} />
           )}
-          {simulationState === "feedback" && <FeedbackConsole key="feedback" onReset={handleReset} />}
+          {simulationState === "review" && audioUrl && (
+            <ReviewState key="review" audioUrl={audioUrl} onEvaluate={handleEvaluate} onRecordAgain={() => {
+              if (audioUrl) {
+                URL.revokeObjectURL(audioUrl)
+                setAudioUrl(null)
+                setAudioBlob(null)
+              }
+              setSimulationState("recording")
+            }} />
+          )}
+          {simulationState === "feedback" && (
+            <FeedbackConsole key="feedback" onReset={handleReset} evaluationData={evaluationData} />
+          )}
         </AnimatePresence>
       </div>
     </div>
@@ -135,6 +300,68 @@ function IdleState({
   )
 }
 
+function ReadingState({
+  countdown,
+  micEnabled,
+  onStart,
+}: {
+  countdown: number
+  micEnabled: boolean
+  onStart: () => void
+}) {
+  const formatTime = (seconds: number) => {
+    const mins = Math.floor(seconds / 60)
+    const secs = seconds % 60
+    return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`
+  }
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -20 }}
+      className="flex flex-1 flex-col items-center justify-center p-8"
+    >
+      <div className="mb-8 text-center">
+        <h3 className="mb-2 text-xl font-semibold text-amber-400">Reading Time</h3>
+        <p className="text-sm text-zinc-500">
+          Read the scenario and objection. Recording will start automatically in {formatTime(countdown)}
+        </p>
+      </div>
+
+      {/* Microphone Button */}
+      <motion.button
+        onClick={onStart}
+        disabled={!micEnabled}
+        className="group relative mb-8"
+        whileHover={{ scale: 1.05 }}
+        whileTap={{ scale: 0.95 }}
+      >
+        {/* Outer Ring */}
+        <div className="absolute inset-0 rounded-full bg-red-500/20 animate-ping" />
+        <div className="absolute -inset-3 rounded-full border-2 border-red-500/30" />
+        <div className="absolute -inset-6 rounded-full border border-red-500/20" />
+
+        {/* Main Button */}
+        <div
+          className={`relative flex h-24 w-24 items-center justify-center rounded-full transition-all duration-300 ${
+            micEnabled
+              ? "bg-gradient-to-br from-red-500 to-red-600 shadow-lg shadow-red-500/30"
+              : "bg-zinc-700 cursor-not-allowed"
+          }`}
+        >
+          {micEnabled ? <Mic className="h-10 w-10 text-white" /> : <MicOff className="h-10 w-10 text-zinc-400" />}
+        </div>
+      </motion.button>
+
+      {/* Countdown Timer Display */}
+      <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-6 py-2">
+        <span className="font-mono text-2xl text-amber-400">{formatTime(countdown)}</span>
+      </div>
+    </motion.div>
+  )
+}
+
 function RecordingState({
   timer,
   onStop,
@@ -188,6 +415,56 @@ function RecordingState({
         <Square className="mr-2 h-4 w-4 fill-current" />
         Stop Recording
       </Button>
+    </motion.div>
+  )
+}
+
+function ReviewState({
+  audioUrl,
+  onEvaluate,
+  onRecordAgain,
+}: {
+  audioUrl: string
+  onEvaluate: () => void
+  onRecordAgain: () => void
+}) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -20 }}
+      className="flex flex-1 flex-col items-center justify-center p-8"
+    >
+      <div className="mb-8 text-center">
+        <h3 className="mb-2 text-xl font-semibold text-blue-400">Review Your Recording</h3>
+        <p className="text-sm text-zinc-500">Listen to your response before evaluation</p>
+      </div>
+
+      {/* Audio Player */}
+      <div className="mb-8 w-full max-w-md">
+        <audio src={audioUrl} controls className="w-full rounded-lg" />
+      </div>
+
+      {/* Action Buttons */}
+      <div className="flex gap-4">
+        <Button
+          onClick={onRecordAgain}
+          variant="outline"
+          size="lg"
+          className="border-zinc-700 bg-zinc-800/50 text-zinc-300 hover:bg-zinc-800"
+        >
+          <RotateCcw className="mr-2 h-4 w-4" />
+          Record Again
+        </Button>
+        <Button
+          onClick={onEvaluate}
+          size="lg"
+          className="bg-emerald-500 text-white hover:bg-emerald-600"
+        >
+          <Play className="mr-2 h-4 w-4" />
+          Evaluate
+        </Button>
+      </div>
     </motion.div>
   )
 }

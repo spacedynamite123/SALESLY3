@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { supabase } from '@/lib/supabase'
+import { supabaseAdmin } from '@/lib/supabase'
 import type { DatabaseProblem } from '@/lib/types'
 
 export async function POST() {
@@ -78,7 +78,7 @@ export async function POST() {
     ]
 
     // Insert problems into database
-    const { data, error } = await supabase
+    const { data, error } = await supabaseAdmin
       .from('problems')
       .insert(seedProblems)
       .select()

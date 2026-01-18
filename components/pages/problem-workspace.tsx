@@ -13,7 +13,9 @@ interface ProblemWorkspaceProps {
 }
 
 export function ProblemWorkspace({ problem, onBack }: ProblemWorkspaceProps) {
-  const [simulationState, setSimulationState] = useState<SimulationState>("idle")
+  const [simulationState, setSimulationState] = useState<SimulationState>(
+    problem.readingTime ? "reading" : "idle"
+  )
   const [activeTab, setActiveTab] = useState("description")
 
   return (
@@ -40,10 +42,15 @@ export function ProblemWorkspace({ problem, onBack }: ProblemWorkspaceProps) {
       {/* Split Panels */}
       <div className="flex flex-1 overflow-hidden">
         {/* Left Panel - Problem Context */}
-        <ProblemPanel activeTab={activeTab} setActiveTab={setActiveTab} />
+        <ProblemPanel activeTab={activeTab} setActiveTab={setActiveTab} problem={problem} />
 
         {/* Right Panel - Voice IDE */}
-        <VoiceIDE simulationState={simulationState} setSimulationState={setSimulationState} />
+        <VoiceIDE 
+          simulationState={simulationState} 
+          setSimulationState={setSimulationState}
+          readingTime={problem.readingTime}
+          problemId={problem.id}
+        />
       </div>
     </div>
   )

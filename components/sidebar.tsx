@@ -33,8 +33,7 @@ export function Sidebar({ currentPage, setCurrentPage, userProfile }: SidebarPro
         <Tooltip>
           <TooltipTrigger asChild>
             <button
-              onClick={() => setCurrentPage("landing")}
-              className="mb-8 flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-500/20 cursor-pointer transition-all duration-200 hover:bg-emerald-500/30"
+              className="mb-8 flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-500/20 cursor-default transition-all duration-200"
             >
               <Zap className="h-5 w-5 text-emerald-400" />
             </button>
@@ -72,7 +71,15 @@ export function Sidebar({ currentPage, setCurrentPage, userProfile }: SidebarPro
         <div className="mt-auto flex flex-col items-center gap-4">
           <Tooltip>
             <TooltipTrigger asChild>
-              <button className="flex h-10 w-10 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-800 hover:text-zinc-300 transition-all duration-200">
+              <button
+                onClick={() => setCurrentPage("settings")}
+                className={cn(
+                  "flex h-10 w-10 items-center justify-center rounded-lg transition-all duration-200",
+                  currentPage === "settings"
+                    ? "bg-blue-500/20 text-blue-400"
+                    : "text-zinc-500 hover:bg-zinc-800 hover:text-zinc-300",
+                )}
+              >
                 <Settings className="h-5 w-5" />
               </button>
             </TooltipTrigger>

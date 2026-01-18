@@ -6,17 +6,61 @@ import { Button } from "@/components/ui/button"
 
 interface FeedbackConsoleProps {
   onReset: () => void
+  evaluationData?: {
+    overallScore: number
+    criteria: Array<{ name: string; score: number }>
+    analysis: Array<{ type: string; message: string }>
+  }
 }
 
-const criteria = [
+const defaultCriteria = [
   { name: "Empathy", score: 92, color: "bg-emerald-500" },
   { name: "Pacing", score: 78, color: "bg-amber-500" },
   { name: "Objection Handling", score: 85, color: "bg-blue-500" },
   { name: "Value Articulation", score: 88, color: "bg-purple-500" },
 ]
 
-export function FeedbackConsole({ onReset }: FeedbackConsoleProps) {
-  const overallScore = 85
+const getCriteriaColor = (index: number) => {
+  const colors = ["bg-emerald-500", "bg-amber-500", "bg-blue-500", "bg-purple-500"]
+  return colors[index % colors.length]
+}
+
+const getAnalysisStyle = (type: string) => {
+  switch (type) {
+    case "warning":
+      return "border-amber-500/30 bg-amber-500/5 text-amber-400"
+    case "success":
+      return "border-emerald-500/30 bg-emerald-500/5 text-emerald-400"
+    case "tip":
+      return "border-blue-500/30 bg-blue-500/5 text-blue-400"
+    default:
+      return "border-zinc-500/30 bg-zinc-500/5 text-zinc-400"
+  }
+}
+
+export function FeedbackConsole({ onReset, evaluationData }: FeedbackConsoleProps) {
+  const overallScore = evaluationData?.overallScore ?? 85
+  const criteria = evaluationData?.criteria?.map((item, index) => ({
+    ...item,
+    color: getCriteriaColor(index),
+  })) ?? defaultCriteria
+  const analysis = evaluationData?.analysis ?? [
+    {
+      type: "warning",
+      message:
+        "Pacing: You interrupted the prospect too early at the 0:12 mark. Try pausing for 2 seconds after they finish speaking before responding.",
+    },
+    {
+      type: "success",
+      message:
+        "Excellent: Great use of the 'feel-felt-found' framework when addressing budget concerns. This builds rapport effectively.",
+    },
+    {
+      type: "tip",
+      message:
+        'Tip: Consider quantifying the ROI more specifically. Instead of "significant savings," try "our clients typically see a 40% reduction in churn within 6 months."',
+    },
+  ]
 
   return (
     <motion.div
@@ -125,53 +169,47 @@ export function FeedbackConsole({ onReset }: FeedbackConsoleProps) {
 
         {/* AI Tips */}
         <div>
-          <h4 className="mb-4 text-sm font-semibold uppercase tracking-wider text-zinc-400">Gumloop Analysis</h4>
+          <h4 className="mb-4 text-sm font-semibold uppercase tracking-wider text-zinc-400">AI Analysis</h4>
           <div className="space-y-3">
-            <motion.div
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.5 }}
-              className="flex gap-3 rounded-lg border border-amber-500/30 bg-amber-500/5 p-4"
-            >
-              <MessageSquare className="h-5 w-5 shrink-0 text-amber-400" />
-              <div>
-                <p className="text-sm text-zinc-300">
-                  <span className="font-medium text-amber-400">Pacing:</span> You interrupted the prospect too early at
-                  the 0:12 mark. Try pausing for 2 seconds after they finish speaking before responding.
-                </p>
-              </div>
-            </motion.div>
+            {analysis.map((item, index) => {
+              const styleClass = getAnalysisStyle(item.type)
+              const iconColor = styleClass.includes("amber")
+                ? "text-amber-400"
+                : styleClass.includes("emerald")
+                  ? "text-emerald-400"
+                  : styleClass.includes("blue")
+                    ? "text-blue-400"
+                    : "text-zinc-400"
+              const labelColor = styleClass.includes("amber")
+                ? "text-amber-400"
+                : styleClass.includes("emerald")
+                  ? "text-emerald-400"
+                  : styleClass.includes("blue")
+                    ? "text-blue-400"
+                    : "text-zinc-400"
 
-            <motion.div
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.6 }}
-              className="flex gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-4"
-            >
-              <MessageSquare className="h-5 w-5 shrink-0 text-emerald-400" />
-              <div>
-                <p className="text-sm text-zinc-300">
-                  <span className="font-medium text-emerald-400">Excellent:</span> Great use of the "feel-felt-found"
-                  framework when addressing budget concerns. This builds rapport effectively.
-                </p>
-              </div>
-            </motion.div>
+              // Extract label from message (text before first colon) or use type
+              const messageParts = item.message.split(":")
+              const label = messageParts.length > 1 ? messageParts[0] : item.type.charAt(0).toUpperCase() + item.type.slice(1)
+              const message = messageParts.length > 1 ? messageParts.slice(1).join(":").trim() : item.message
 
-            <motion.div
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.7 }}
-              className="flex gap-3 rounded-lg border border-blue-500/30 bg-blue-500/5 p-4"
-            >
-              <MessageSquare className="h-5 w-5 shrink-0 text-blue-400" />
-              <div>
-                <p className="text-sm text-zinc-300">
-                  <span className="font-medium text-blue-400">Tip:</span> Consider quantifying the ROI more
-                  specifically. Instead of "significant savings," try "our clients typically see a 40% reduction in
-                  churn within 6 months."
-                </p>
-              </div>
-            </motion.div>
+              return (
+                <motion.div
+                  key={index}
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.5 + index * 0.1 }}
+                  className={`flex gap-3 rounded-lg border ${styleClass} p-4`}
+                >
+                  <MessageSquare className={`h-5 w-5 shrink-0 ${iconColor}`} />
+                  <div>
+                    <p className="text-sm text-zinc-300">
+                      <span className={`font-medium ${labelColor}`}>{label}:</span> {message}
+                    </p>
+                  </div>
+                </motion.div>
+              )
+            })}
           </div>
         </div>
       </div>

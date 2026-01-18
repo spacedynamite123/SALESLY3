@@ -18,14 +18,17 @@ interface DashboardPageProps {
 }
 
 // Map database Problem to display Problem format
-const mapDatabaseProblemToDisplay = (dbProblem: DatabaseProblem): Problem => {
+const mapDatabaseProblemToDisplay = (
+  dbProblem: DatabaseProblem & { topic?: string },
+  status?: 'solved' | 'attempted' | 'todo'
+): Problem => {
   return {
     id: dbProblem.id,
     title: dbProblem.title,
     difficulty: dbProblem.difficulty,
-    objectionType: dbProblem.theme || 'General', // Map theme to objectionType
+    objectionType: (dbProblem as any).topic || dbProblem.theme || 'General', // Map topic to objectionType
     acceptanceRate: dbProblem.points, // Use points as acceptance rate (or calculate differently)
-    status: "todo" as const, // Default status for all database problems
+    status: status || "todo",
     industry: "saas", // Default industry, can be derived from theme if needed
   }
 }
@@ -74,6 +77,24 @@ const getDealSizeLabel = (id: string) => {
   return sizes[id] || id
 }
 
+function calculateReadingTime(scenario: string, question: string): number {
+  const combinedText = `${scenario} ${question}`.trim()
+  if (!combinedText) return 30 // Default 30 seconds
+  const wordCount = combinedText.split(/\s+/).filter(word => word.length > 0).length
+  // Average reading speed: 200 words per minute = ~3.33 words per second
+  const readingTimeSeconds = Math.ceil((wordCount / 200) * 60)
+  // Minimum 15 seconds, maximum 120 seconds
+  return Math.max(15, Math.min(120, readingTimeSeconds))
+}
+
+interface DashboardStats {
+  stats: {
+    average_grade: number
+    problems_solved: number
+    current_streak: number
+  }
+}
+
 export function DashboardPage({ onSolveProblem, onboardingData }: DashboardPageProps) {
   const [difficultyFilter, setDifficultyFilter] = useState<string>("all")
   const [objectionFilter, setObjectionFilter] = useState<string>("all")
@@ -82,19 +103,41 @@ export function DashboardPage({ onSolveProblem, onboardingData }: DashboardPageP
   const [problems, setProblems] = useState<Problem[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [dashboardStats, setDashboardStats] = useState<DashboardStats | null>(null)
+  const [isLoadingStats, setIsLoadingStats] = useState(true)
+  const [personalizingProblemId, setPersonalizingProblemId] = useState<string | null>(null)
+  const [availableTopics, setAvailableTopics] = useState<string[]>([])
 
   // Fetch problems from API on mount
   useEffect(() => {
     const fetchProblems = async () => {
       try {
         setIsLoading(true)
-        const response = await fetch('/api/problems')
-        if (!response.ok) {
+        
+        // Fetch problems and statuses in parallel
+        const [problemsResponse, statusesResponse] = await Promise.all([
+          fetch('/api/problems'),
+          fetch('/api/problems/status').catch(() => null) // Allow status fetch to fail gracefully
+        ])
+
+        if (!problemsResponse.ok) {
           throw new Error('Failed to fetch problems')
         }
-        const data: DatabaseProblem[] = await response.json()
-        // Map database problems to display format
-        const mappedProblems = data.map(mapDatabaseProblemToDisplay)
+
+        const data: DatabaseProblem[] = await problemsResponse.json()
+        
+        // Get statuses if available
+        let statusMap: Record<string, 'solved' | 'attempted' | 'todo'> = {}
+        if (statusesResponse && statusesResponse.ok) {
+          const statusData = await statusesResponse.json()
+          statusMap = statusData.statuses || {}
+        }
+
+        // Map database problems to display format with statuses
+        const mappedProblems = data.map((dbProblem) => 
+          mapDatabaseProblemToDisplay(dbProblem, statusMap[dbProblem.id] || 'todo')
+        )
+        
         setProblems(mappedProblems)
         setError(null)
       } catch (err) {
@@ -109,6 +152,82 @@ export function DashboardPage({ onSolveProblem, onboardingData }: DashboardPageP
 
     fetchProblems()
   }, [])
+
+  // Fetch unique topics for filter
+  useEffect(() => {
+    const fetchTopics = async () => {
+      try {
+        const response = await fetch('/api/problems/topics')
+        if (!response.ok) {
+          throw new Error('Failed to fetch topics')
+        }
+        const data = await response.json()
+        setAvailableTopics(data.topics || [])
+      } catch (err) {
+        console.error('Error fetching topics:', err)
+        // Continue with empty array on error
+      }
+    }
+
+    fetchTopics()
+  }, [])
+
+  // Fetch dashboard stats
+  useEffect(() => {
+    async function fetchDashboardStats() {
+      try {
+        setIsLoadingStats(true)
+        const response = await fetch('/api/user/dashboard-data')
+        
+        if (!response.ok) {
+          throw new Error('Failed to fetch dashboard stats')
+        }
+
+        const data = await response.json()
+        setDashboardStats({ stats: data.stats })
+      } catch (err) {
+        console.error('Error fetching dashboard stats:', err)
+        // Continue with null stats on error
+      } finally {
+        setIsLoadingStats(false)
+      }
+    }
+
+    fetchDashboardStats()
+  }, [])
+
+  const handleSolveProblem = async (problem: Problem) => {
+    setPersonalizingProblemId(problem.id)
+    try {
+      const response = await fetch('/api/problems/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ problemId: problem.id }),
+      })
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}))
+        throw new Error(errorData.error || 'Failed to personalize problem')
+      }
+
+      const data = await response.json()
+      // Calculate reading time based on scenario and question length
+      const readingTime = calculateReadingTime(data.scenario || '', data.question || '')
+      // Pass the personalized data to onSolveProblem
+      onSolveProblem({
+        ...problem,
+        personalizedScenario: data.scenario,
+        personalizedQuestion: data.question,
+        readingTime,
+      })
+    } catch (error) {
+      console.error('Error personalizing problem:', error)
+      // On error, still proceed with the problem (fallback to generic)
+      onSolveProblem(problem)
+    } finally {
+      setPersonalizingProblemId(null)
+    }
+  }
 
   const filteredProblems = problems.filter((p) => {
     if (difficultyFilter !== "all" && p.difficulty !== difficultyFilter) return false
@@ -221,24 +340,15 @@ export function DashboardPage({ onSolveProblem, onboardingData }: DashboardPageP
                 <DropdownMenuItem onClick={() => setObjectionFilter("all")} className="text-zinc-300 focus:bg-zinc-800">
                   All
                 </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => setObjectionFilter("Price")}
-                  className="text-zinc-300 focus:bg-zinc-800"
-                >
-                  Price
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => setObjectionFilter("Competitor")}
-                  className="text-zinc-300 focus:bg-zinc-800"
-                >
-                  Competitor
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => setObjectionFilter("Timing")}
-                  className="text-zinc-300 focus:bg-zinc-800"
-                >
-                  Timing
-                </DropdownMenuItem>
+                {availableTopics.map((topic) => (
+                  <DropdownMenuItem
+                    key={topic}
+                    onClick={() => setObjectionFilter(topic)}
+                    className="text-zinc-300 focus:bg-zinc-800"
+                  >
+                    {topic}
+                  </DropdownMenuItem>
+                ))}
               </DropdownMenuContent>
             </DropdownMenu>
 
@@ -343,12 +453,22 @@ export function DashboardPage({ onSolveProblem, onboardingData }: DashboardPageP
                   </div>
                   <div className="col-span-2">
                     <Button
-                      onClick={() => onSolveProblem(problem)}
+                      onClick={() => handleSolveProblem(problem)}
                       size="sm"
-                      className="h-8 bg-blue-500 text-white hover:bg-blue-600"
+                      disabled={personalizingProblemId === problem.id}
+                      className="h-8 bg-blue-500 text-white hover:bg-blue-600 disabled:opacity-50"
                     >
-                      <Play className="mr-1 h-3 w-3" />
-                      Solve
+                      {personalizingProblemId === problem.id ? (
+                        <>
+                          <div className="mr-1 h-3 w-3 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                          Personalizing...
+                        </>
+                      ) : (
+                        <>
+                          <Play className="mr-1 h-3 w-3" />
+                          Solve
+                        </>
+                      )}
                     </Button>
                   </div>
                 </motion.div>
@@ -365,8 +485,14 @@ export function DashboardPage({ onSolveProblem, onboardingData }: DashboardPageP
               <h3 className="font-semibold text-zinc-100">Daily Streak</h3>
             </div>
             <div className="mb-4 flex items-baseline gap-2">
-              <span className="text-4xl font-bold text-emerald-400">12</span>
-              <span className="text-sm text-zinc-500">days</span>
+              {isLoadingStats ? (
+                <span className="text-4xl font-bold text-emerald-400">...</span>
+              ) : (
+                <>
+                  <span className="text-4xl font-bold text-emerald-400">{dashboardStats?.stats.current_streak || 0}</span>
+                  <span className="text-sm text-zinc-500">days</span>
+                </>
+              )}
             </div>
 
             {/* Heat Map */}
@@ -419,15 +545,31 @@ export function DashboardPage({ onSolveProblem, onboardingData }: DashboardPageP
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-sm text-zinc-500">Problems Solved</span>
-                <span className="font-medium text-zinc-100">24</span>
+                {isLoadingStats ? (
+                  <span className="font-medium text-zinc-100">...</span>
+                ) : (
+                  <span className="font-medium text-zinc-100">{dashboardStats?.stats.problems_solved || 0}</span>
+                )}
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-sm text-zinc-500">Acceptance Rate</span>
-                <span className="font-medium text-emerald-400">67%</span>
+                <span className="text-sm text-zinc-500">Average Grade</span>
+                {isLoadingStats ? (
+                  <span className="font-medium text-emerald-400">...</span>
+                ) : (
+                  <span className="font-medium text-emerald-400">
+                    {((dashboardStats?.stats.average_grade || 0) * 100).toFixed(0)}%
+                  </span>
+                )}
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-sm text-zinc-500">Revenue Saved</span>
-                <span className="font-medium text-emerald-400">$142K</span>
+                <span className="text-sm text-zinc-500">Total Points</span>
+                {isLoadingStats ? (
+                  <span className="font-medium text-emerald-400">...</span>
+                ) : (
+                  <span className="font-medium text-emerald-400">
+                    {dashboardStats?.stats.problems_solved ? (dashboardStats.stats.problems_solved * 100).toLocaleString() : 0}
+                  </span>
+                )}
               </div>
             </div>
           </div>

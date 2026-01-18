@@ -4,7 +4,6 @@ import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { useUser } from "@auth0/nextjs-auth0/client"
 import { SalesTrainer } from "@/components/sales-trainer"
-import { OnboardingPage, type OnboardingData } from "@/components/pages/onboarding-page"
 
 export default function DashboardPage() {
   const router = useRouter()
@@ -28,16 +27,22 @@ export default function DashboardPage() {
       }
 
       try {
-        // Call our API to see if user exists in DB
+        // Call our API to see if user exists in DB and if onboarding is complete
         const res = await fetch(`/api/user/check?email=${encodeURIComponent(user.email || "")}`)
         const data = await res.json()
-        if (data.exists) {
+        // Check setupComplete from API response (which checks onboarding_completed)
+        if (data.setupComplete) {
           setSetupComplete(true)
+        } else {
+          // If not complete, redirect to onboarding
+          setSetupComplete(false)
+          router.push("/onboarding")
         }
       } catch (err) {
         console.error("Error checking user setup:", err)
-        // Default to false on error - show onboarding
+        // Default to false on error - redirect to onboarding
         setSetupComplete(false)
+        router.push("/onboarding")
       } finally {
         setIsCheckingDb(false)
       }
@@ -49,7 +54,7 @@ export default function DashboardPage() {
       setIsCheckingDb(false)
       setSetupComplete(false)
     }
-  }, [user])
+  }, [user, router])
 
   // Log errors if any
   useEffect(() => {
@@ -57,22 +62,6 @@ export default function DashboardPage() {
       console.error("Auth0 error:", error)
     }
   }, [error])
-
-  const handleOnboardingComplete = async (data: OnboardingData) => {
-    try {
-      // Call the onboarding API which will create user in Supabase
-      await fetch("/api/user/onboarding", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ onboardingData: data }),
-      })
-      setSetupComplete(true)
-    } catch (err) {
-      console.error("Error completing onboarding:", err)
-      // Still set setupComplete to prevent stuck state
-      setSetupComplete(true)
-    }
-  }
 
   // STATE 1: LOADING (Show Spinner)
   if (isLoading || (user && isCheckingDb)) {
@@ -88,13 +77,9 @@ export default function DashboardPage() {
     return null // Will redirect to landing page
   }
 
-  // STATE 3: LOGGED IN BUT NO SETUP (Show Wizard)
+  // STATE 3: LOGGED IN BUT NO SETUP - redirect handled in useEffect
   if (!setupComplete) {
-    return (
-      <main className="dark min-h-screen w-full bg-[#09090b] text-zinc-100">
-        <OnboardingPage onFinish={handleOnboardingComplete} />
-      </main>
-    )
+    return null // Will redirect to onboarding
   }
 
   // STATE 4: LOGGED IN & SETUP DONE (Show Dashboard)

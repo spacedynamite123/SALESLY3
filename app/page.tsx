@@ -1,25 +1,66 @@
-"use client"
+"use client";
 
-import { useRouter } from "next/navigation"
-import { LandingPage } from "@/components/pages/landing-page"
+import { useUser } from "@auth0/nextjs-auth0/client";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { LandingPage } from "@/components/pages/landing-page";
 
 export default function Home() {
-  const router = useRouter()
+  const { user, isLoading } = useUser();
+  const router = useRouter();
+  const [isCheckingOnboarding, setIsCheckingOnboarding] = useState(false);
 
-  const handleSignIn = () => {
-    // Redirect to Auth0 login, which will redirect to /dashboard after authentication
-    router.push("/api/auth/login?returnTo=/dashboard")
+  useEffect(() => {
+    if (isLoading) return;
+    
+    // IF LOGGED IN: Check Database and Redirect
+    if (user) {
+      setIsCheckingOnboarding(true);
+      fetch('/api/auth/sync')
+        .then((res) => res.json())
+        .then((data) => {
+          if (data.onboardingComplete === true) {
+            router.push('/dashboard');
+          } else {
+            router.push('/onboarding');
+          }
+        })
+        .catch((err) => {
+          console.error('Error checking onboarding status:', err);
+          // Default to onboarding if check fails
+          router.push('/onboarding');
+        })
+        .finally(() => {
+          setIsCheckingOnboarding(false);
+        });
+    }
+  }, [user, isLoading, router]);
+
+  // Show loader while Auth0 is loading OR while we're checking database after login
+  if (isLoading || (user && isCheckingOnboarding)) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-zinc-950 text-white">
+        Loading...
+      </div>
+    );
   }
 
-  const handleGetStarted = () => {
-    // Same as Sign In - redirect to Auth0 login
-    router.push("/api/auth/login?returnTo=/dashboard")
+  // IF NOT LOGGED IN: Show Landing Page
+  if (!user) {
+    return (
+      <main className="dark min-h-screen w-full">
+        <LandingPage 
+          onGetStarted={() => window.location.href = "/api/auth/login"} 
+          onSignIn={() => window.location.href = "/api/auth/login"} 
+        />
+      </main>
+    );
   }
 
-  // Always show Landing Page at root route
+  // If logged in but redirect hasn't happened yet, show loader
   return (
-    <main className="dark min-h-screen w-full">
-      <LandingPage onGetStarted={handleGetStarted} onSignIn={handleSignIn} />
-    </main>
-  )
+    <div className="flex h-screen items-center justify-center bg-zinc-950 text-white">
+      Loading...
+    </div>
+  );
 }

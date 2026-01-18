@@ -1,10 +1,10 @@
-import { auth0 } from "@/lib/auth0";
-import { NextResponse } from "next/server";
-import { supabase } from "@/lib/supabase";
+import { auth0 } from '@/lib/auth0';
+import { NextRequest, NextResponse } from "next/server";
+import { supabaseAdmin } from "@/lib/supabase";
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
-    const session = await auth0.getSession();
+    const session = await auth0.getSession(request);
     
     if (!session || !session.user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -19,7 +19,7 @@ export async function POST(request: Request) {
     }
 
     // Insert or update user in Supabase
-    const { data, error: supabaseError } = await supabase
+    const { data, error: supabaseError } = await supabaseAdmin
       .from("users")
       .upsert(
         {
@@ -37,7 +37,7 @@ export async function POST(request: Request) {
           updated_at: new Date().toISOString(),
         },
         {
-          onConflict: "email",
+          onConflict: "auth0_id",
         }
       )
       .select()
