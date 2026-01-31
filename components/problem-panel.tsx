@@ -3,7 +3,7 @@
 import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Lock, Trophy } from "lucide-react"
-import type { Problem } from "../sales-trainer"
+import type { Problem } from "./sales-trainer"
 
 interface ProblemPanelProps {
   activeTab: string

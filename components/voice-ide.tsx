@@ -468,7 +468,7 @@ function ReviewState({
 
       {/* Audio Player */}
       <div className="mb-8 w-full max-w-md">
-        <audio src={audioUrl} controls className="w-full rounded-lg" disabled={isEvaluating} />
+        <audio src={audioUrl} controls className="w-full rounded-lg" />
       </div>
 
       {/* Error Message */}

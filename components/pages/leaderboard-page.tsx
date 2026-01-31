@@ -218,7 +218,9 @@ export function LeaderboardPage({ userProfile }: LeaderboardPageProps) {
             <DropdownMenuTrigger asChild>
               <Button variant="outline" className="h-9 border-zinc-800 bg-[#18181b] text-zinc-300 hover:bg-zinc-800">
                 <Building2 className="mr-2 h-4 w-4" />
-                {industryFilter === "all" ? "All Industries" : industryFilter}
+                {industryFilter === "all" 
+                  ? "All Industries" 
+                  : filterOptions.industries.find(i => i.id === industryFilter)?.label || industryFilter}
                 <ChevronDown className="ml-2 h-4 w-4" />
               </Button>
             </DropdownMenuTrigger>
@@ -231,11 +233,11 @@ export function LeaderboardPage({ userProfile }: LeaderboardPageProps) {
               </DropdownMenuItem>
               {filterOptions.industries.map((industry) => (
                 <DropdownMenuItem
-                  key={industry}
-                  onClick={() => setIndustryFilter(industry)}
+                  key={industry.id}
+                  onClick={() => setIndustryFilter(industry.id)}
                   className="text-zinc-300 focus:bg-zinc-800"
                 >
-                  {industry}
+                  {industry.label}
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>

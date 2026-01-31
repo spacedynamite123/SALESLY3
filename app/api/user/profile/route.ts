@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
     const { data: userData, error: userError } = await supabaseAdmin
       .from('users')
       .select(
-        'full_name, email, profile_picture, industry, product_description, created_at, total_points, job_title, deal_size, country, sale_type'
+        'full_name, email, profile_picture, industry, product_description, created_at, total_points, average_score, job_title, deal_size, country, sale_type'
       )
       .eq('auth0_id', user.sub)
       .maybeSingle()
@@ -41,7 +41,7 @@ export async function GET(request: NextRequest) {
     }
 
     const totalPoints = userData.total_points || 0
-    const averageGrade = 0 // Default to 0 until column is added
+    const averageGrade = userData.average_score || 0
 
     // Calculate achievements dynamically
     const achievements = [

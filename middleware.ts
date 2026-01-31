@@ -1,7 +1,17 @@
 import { auth0 } from "@/lib/auth0";
 
-export default async function middleware(request) {
-  return await auth0.middleware(request);
+import { NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
+
+export default async function middleware(request: NextRequest) {
+  try {
+    return await auth0.middleware(request);
+  } catch (error) {
+    console.error('Auth0 middleware error:', error);
+    // If decryption fails, redirect to logout to clear the session
+    const logoutUrl = new URL('/auth/logout', request.url);
+    return NextResponse.redirect(logoutUrl);
+  }
 }
 
 export const config = {

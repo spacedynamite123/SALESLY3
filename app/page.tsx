@@ -50,8 +50,8 @@ export default function Home() {
     return (
       <main className="dark min-h-screen w-full">
         <LandingPage 
-          onGetStarted={() => window.location.href = "/api/auth/login"} 
-          onSignIn={() => window.location.href = "/api/auth/login"} 
+          onGetStarted={() => window.location.href = "/auth/login"} 
+          onSignIn={() => window.location.href = "/auth/login"} 
         />
       </main>
     );

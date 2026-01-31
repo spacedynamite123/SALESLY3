@@ -80,6 +80,7 @@ interface DashboardData {
   stats: {
     average_score: number
     problems_solved: number
+    total_points: number
   }
   recentActivity: Array<{
     id: string
@@ -114,8 +115,8 @@ export function ProfilePage({ userProfile, onProfileUpdate }: ProfilePageProps) 
     jobTitle: "",
     country: "",
     industry: "",
-    saleType: "" as "product" | "service" | "",
-    dealSize: "" as "high" | "mid" | "low" | "",
+    saleType: "",
+    dealSize: "",
     productDescription: "",
   })
 
@@ -723,7 +724,7 @@ export function ProfilePage({ userProfile, onProfileUpdate }: ProfilePageProps) 
               ) : (
                 <>
                   <p className="text-3xl font-bold text-emerald-400">
-                    {dashboardData?.stats.problems_solved ? (dashboardData.stats.problems_solved * 100).toLocaleString() : 0}
+                    {(dashboardData?.stats.total_points || 0).toLocaleString()}
                   </p>
                   <p className="text-xs text-zinc-500">Total points earned</p>
                 </>

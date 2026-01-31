@@ -2,9 +2,12 @@
 export interface DatabaseProblem {
   id: string
   title: string
-  content: string
+  content?: string // Legacy field, optional
+  scenario?: string // New field for problem scenario
+  question?: string // New field for problem question
+  topic?: string // New field for objection type/topic
   difficulty: 'Easy' | 'Medium' | 'Hard'
-  theme: string
+  theme?: string // Legacy field, optional
   points: number
   // Criteria Weight Fields (all floats, 0.0 to 1.0)
   weight_customer_satisfaction: number
